@@ -1,68 +1,74 @@
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { AlertCircle, CreditCard, PackageCheck, TrendingUp, Warehouse } from 'lucide-react';
+import { AlertCircle, CreditCard, TrendingUp, Warehouse } from 'lucide-react';
 import { dashboardApi } from '../../api/dashboardApi';
-import { paymentApi } from '../../api/paymentApi';
-import { inventoryApi } from '../../api/inventoryApi';
+import { queryKeys } from '../../lib/queryKeys';
 import KPICard from '../../components/ui/KPICard';
 import Card, { CardBody, CardHeader, CardTitle } from '../../components/ui/Card';
 import Badge from '../../components/ui/Badge';
 import Table from '../../components/ui/Table';
-import Spinner from '../../components/ui/Spinner';
 import EmptyState from '../../components/ui/EmptyState';
-import { formatCurrency, formatDate, formatNumber } from '../../utils/formatters';
+import { SkeletonBlock, SkeletonTable } from '../../components/ui/Skeleton';
+import { formatDate, formatINR, formatNumber } from '../../utils/formatters';
 
-function deriveKpis(summary, batches, payments) {
-  const totalStockValue = batches.reduce(
-    (total, batch) => total + Number(batch.remainingQuantity || 0) * Number(batch.costPrice || 0),
-    0
-  );
-  const turnover = batches.length ? (batches.filter((batch) => batch.status === 'depleted').length / batches.length) * 100 : 0;
+// Single-request dashboard: the backend aggregates stock value, turnover,
+// capacity and zone breakdowns into one payload, so first paint no longer
+// waits on three sequential API round-trips.
+function useDashboardSummary() {
+  return useQuery({
+    queryKey: queryKeys.summary,
+    queryFn: dashboardApi.summary,
+    // Data is served instantly from cache while a fresh copy refetches in the
+    // background (stale-while-revalidate); 30s polling keeps it live.
+    staleTime: 30 * 1000,
+    refetchInterval: 30000,
+    refetchIntervalInBackground: false,
+  });
+}
+
+function deriveKpis(summary) {
+  const inventory = summary?.inventory || {};
   const triggered = summary?.restockAlerts?.triggered || 0;
   const pending = summary?.payments?.pending || 0;
 
   return [
-    { label: 'Total Stock Value', value: formatCurrency(totalStockValue), subtitle: `${formatNumber(batches.length)} batches`, icon: <Warehouse size={18} /> },
-    { label: 'Inventory Turnover', value: `${turnover.toFixed(1)}%`, subtitle: 'Based on depleted batches', icon: <TrendingUp size={18} /> },
+    { label: 'Total Stock Value', value: formatINR(inventory.totalStockValue || 0), subtitle: `${formatNumber(inventory.totalActiveBatches || 0)} batches`, icon: <Warehouse size={18} /> },
+    {
+      label: 'Inventory Turnover',
+      value: `${(inventory.inventoryTurnover || 0).toFixed(1)}%`,
+      subtitle: 'Consumed stock vs received stock',
+      icon: <TrendingUp size={18} />,
+    },
     { label: 'Active Alerts', value: formatNumber(triggered), subtitle: 'Restock rules triggered', icon: <AlertCircle size={18} /> },
-    { label: 'Pending Payments', value: formatNumber(pending), subtitle: `${formatNumber(payments.length)} tracked reminders`, icon: <CreditCard size={18} /> },
+    { label: 'Pending Payments', value: formatNumber(pending), subtitle: 'Tracked reminders', icon: <CreditCard size={18} /> },
   ];
 }
 
 export default function DashboardPage() {
-  const summaryQuery = useQuery({ queryKey: ['dashboard-summary'], queryFn: dashboardApi.summary });
-  const batchesQuery = useQuery({ queryKey: ['dashboard-batches'], queryFn: () => inventoryApi.batches({ limit: 200 }) });
-  const paymentsQuery = useQuery({ queryKey: ['dashboard-payments'], queryFn: () => paymentApi.payments() });
-
+  const summaryQuery = useDashboardSummary();
   const summary = summaryQuery.data || {};
-  const batches = batchesQuery.data?.batches || [];
-  const payments = paymentsQuery.data?.payments || [];
-  const kpis = deriveKpis(summary, batches, payments);
-  const lowStockItems = summary?.restockAlerts?.lowStockItems || [];
-  const upcoming = (summary?.payments?.upcomingPayments || payments).slice(0, 6);
-  const zones = Object.values(
-    batches.reduce((acc, batch) => {
-      const zone = batch.location || 'main-warehouse';
-      acc[zone] = acc[zone] || { zone, total: 0, occupied: 0 };
-      acc[zone].total += Number(batch.quantity || 0);
-      acc[zone].occupied += Number(batch.remainingQuantity || 0);
-      return acc;
-    }, {})
-  );
+  const kpis = useMemo(() => deriveKpis(summary), [summary]);
 
-  if (summaryQuery.isLoading || batchesQuery.isLoading || paymentsQuery.isLoading) {
-    return (
-      <div className="page-loader">
-        <Spinner size="lg" />
-      </div>
-    );
-  }
+  const inventory = summary.inventory || {};
+  const lowStockItems = summary?.restockAlerts?.lowStockItems || [];
+  const upcoming = (summary?.payments?.upcomingPayments || []).slice(0, 6);
+  const zones = inventory.zones || [];
+  const isLoading = summaryQuery.isLoading;
 
   return (
     <div className="stack-xl">
       <section className="kpi-grid">
-        {kpis.map((kpi) => (
-          <KPICard key={kpi.label} {...kpi} />
-        ))}
+        {isLoading
+          ? Array.from({ length: 4 }).map((_, index) => (
+              <div key={index} className="card kpi" aria-hidden="true">
+                <div className="kpi__body">
+                  <SkeletonBlock className="skeleton-block--label" />
+                  <SkeletonBlock className="skeleton-block--value" />
+                  <SkeletonBlock className="skeleton-block--sub" />
+                </div>
+              </div>
+            ))
+          : kpis.map((kpi) => <KPICard key={kpi.label} {...kpi} />)}
       </section>
 
       <section className="two-col">
@@ -71,22 +77,26 @@ export default function DashboardPage() {
             <CardTitle>Restock alerts</CardTitle>
           </CardHeader>
           <CardBody>
-            <Table
-              rowKey="_id"
-              columns={[
-                { key: 'sku', label: 'SKU', render: (row) => row.itemId?.sku || row.item?.sku || '-' },
-                { key: 'name', label: 'Item', render: (row) => row.itemId?.name || row.item?.name || '-' },
-                { key: 'current', label: 'Stock', render: (row) => Number(row.itemId?.totalStock ?? row.currentStock ?? 0) },
-                { key: 'threshold', label: 'Threshold', render: (row) => row.minimumThreshold },
-                {
-                  key: 'status',
-                  label: 'Status',
-                  render: (row) => <Badge status={row.isTriggered ? 'triggered' : 'safe'}>{row.isTriggered ? 'LOW' : 'SAFE'}</Badge>,
-                },
-              ]}
-              rows={lowStockItems}
-              empty={<EmptyState title="No alerts" description="Restock rules are all calm right now." />}
-            />
+            {isLoading ? (
+              <SkeletonTable rows={4} cols={5} />
+            ) : (
+              <Table
+                rowKey="_id"
+                columns={[
+                  { key: 'sku', label: 'SKU', render: (row) => row.itemId?.sku || row.item?.sku || '-' },
+                  { key: 'name', label: 'Item', render: (row) => row.itemId?.name || row.item?.name || '-' },
+                  { key: 'current', label: 'Stock', render: (row) => Number(row.itemId?.totalStock ?? row.currentStock ?? 0) },
+                  { key: 'threshold', label: 'Threshold', render: (row) => row.minimumThreshold },
+                  {
+                    key: 'status',
+                    label: 'Status',
+                    render: (row) => <Badge status={row.isTriggered ? 'triggered' : 'safe'}>{row.isTriggered ? 'LOW' : 'SAFE'}</Badge>,
+                  },
+                ]}
+                rows={lowStockItems}
+                empty={<EmptyState title="No alerts" description="Restock rules are all calm right now." />}
+              />
+            )}
           </CardBody>
         </Card>
 
@@ -96,7 +106,9 @@ export default function DashboardPage() {
           </CardHeader>
           <CardBody>
             <div className="calendar-mini">
-              {upcoming.length ? (
+              {isLoading ? (
+                <SkeletonBlock className="skeleton-block--wide" />
+              ) : upcoming.length ? (
                 upcoming.map((payment) => (
                   <div key={payment._id} className="calendar-mini__item">
                     <div>
@@ -104,7 +116,7 @@ export default function DashboardPage() {
                       <p>{payment.supplierId?.name || 'Supplier'}</p>
                     </div>
                     <div className="calendar-mini__meta">
-                      <span>{formatCurrency(payment.amount)}</span>
+                      <span>{formatINR(payment.amount)}</span>
                       <Badge status={payment.status}>{payment.status}</Badge>
                       <small>{formatDate(payment.dueDate)}</small>
                     </div>
@@ -123,22 +135,39 @@ export default function DashboardPage() {
           <CardTitle>Warehouse capacity</CardTitle>
         </CardHeader>
         <CardBody>
-          <div className="capacity-grid">
-            {zones.map((zone) => {
-              const pct = zone.total ? Math.round((zone.occupied / zone.total) * 100) : 0;
-              return (
-                <div key={zone.zone} className="capacity-card">
-                  <div className="capacity-card__top">
-                    <strong>{zone.zone}</strong>
-                    <span>{pct}% full</span>
-                  </div>
-                  <div className="progress">
-                    <div className="progress__fill" style={{ width: `${pct}%` }} />
-                  </div>
+          {isLoading ? (
+            <SkeletonBlock className="skeleton-block--wide" />
+          ) : zones.length ? (
+            <>
+              <div className="capacity-summary">
+                <div>
+                  <span className="metric-label">Live occupancy</span>
+                  <strong>{inventory.warehouseCapacity || 0}%</strong>
                 </div>
-              );
-            })}
-          </div>
+                <p>
+                  {formatNumber(inventory.remainingUnits || 0)} units in storage from {formatNumber(inventory.receivedUnits || 0)} received
+                </p>
+              </div>
+              <div className="capacity-grid">
+                {zones.map((zone) => {
+                  const pct = zone.total ? Math.round((zone.occupied / zone.total) * 100) : 0;
+                  return (
+                    <div key={zone.zone} className="capacity-card">
+                      <div className="capacity-card__top">
+                        <strong>{zone.zone}</strong>
+                        <span>{pct}% full</span>
+                      </div>
+                      <div className="progress">
+                        <div className="progress__fill" style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          ) : (
+            <EmptyState title="No warehouse data" description="Create a few batches and the capacity meter will update automatically." />
+          )}
         </CardBody>
       </Card>
     </div>

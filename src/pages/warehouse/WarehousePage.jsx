@@ -7,10 +7,14 @@ import Badge from '../../components/ui/Badge';
 import Spinner from '../../components/ui/Spinner';
 import EmptyState from '../../components/ui/EmptyState';
 import Button from '../../components/ui/Button';
+import { queryKeys } from '../../lib/queryKeys';
 
 export default function WarehousePage() {
   const [activeZone, setActiveZone] = useState(null);
-  const batchesQuery = useQuery({ queryKey: ['warehouse-batches'], queryFn: () => inventoryApi.batches({ limit: 400 }) });
+  const batchesQuery = useQuery({
+    queryKey: queryKeys.batches({ limit: 400 }),
+    queryFn: () => inventoryApi.batches({ limit: 400 }),
+  });
   const batches = batchesQuery.data?.batches || [];
 
   const zones = useMemo(() => {

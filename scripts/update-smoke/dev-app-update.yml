@@ -1,0 +1,8 @@
+version: 1.0.2
+files:
+  - url: http://localhost:5000/downloads/Orbix-Inventory-1.0.2-x64.exe
+    sha512: 976GAFL72OgIwAhQSvA/YOFm2s74WcXnD20I1VK1QkL21TF5apexcJk7U67klbsBFd2ZcYCYMmYw+uX9KOOntA==
+    size: 92435865
+path: http://localhost:5000/downloads/Orbix-Inventory-1.0.2-x64.exe
+sha512: 976GAFL72OgIwAhQSvA/YOFm2s74WcXnD20I1VK1QkL21TF5apexcJk7U67klbsBFd2ZcYCYMmYw+uX9KOOntA==
+releaseDate: '2026-09-07T15:55:55.836Z'

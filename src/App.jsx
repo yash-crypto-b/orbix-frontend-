@@ -3,29 +3,75 @@ import { lazy, Suspense } from 'react';
 import { QueryErrorResetBoundary } from '@tanstack/react-query';
 import { AlertTriangle } from 'lucide-react';
 import { useAuthStore } from './store/authStore';
+import { hasRole } from './utils/roleGuard';
 import Spinner from './components/ui/Spinner';
 import AppLayout from './components/layout/AppLayout';
 import EmptyState from './components/ui/EmptyState';
-import LandingPage from './pages/marketing/LandingPage';
+import {
+  loadAcceptInvitationPage,
+  loadAuditLogsPage,
+  loadBatchDetailPage,
+  loadDashboardPage,
+  loadEmailLogsPage,
+  loadFifoQueuePage,
+  loadInventoryBatchesPage,
+  loadInventoryPage,
+  loadInventoryReceivePage,
+  loadInvitationAcceptedPage,
+  loadInvitationPendingPage,
+  loadLandingPage,
+  loadLabelSheetPage,
+  loadManageUsersPage,
+  loadNotificationCenterPage,
+  loadNotificationPreferencesPage,
+  loadPaymentsPage,
+  loadQRScannerPage,
+  loadReportsPage,
+  loadRestockPage,
+  loadSlotMapPage,
+  loadSupplierDetailPage,
+  loadSupplierPage,
+  loadUsedItemsPage,
+  loadWarehousePage,
+} from './lib/pageModules';
 
-const LoginPage = lazy(() => import('./pages/auth/LoginPage'));
-const RegisterPage = lazy(() => import('./pages/auth/RegisterPage'));
-const DashboardPage = lazy(() => import('./pages/dashboard/DashboardPage'));
-const InventoryPage = lazy(() => import('./pages/inventory/InventoryPage'));
-const BatchDetailPage = lazy(() => import('./pages/inventory/BatchDetailPage'));
-const WarehousePage = lazy(() => import('./pages/warehouse/WarehousePage'));
-const SupplierPage = lazy(() => import('./pages/warehouse/SupplierPage'));
-const SupplierDetailPage = lazy(() => import('./pages/warehouse/SupplierDetailPage'));
-const RestockPage = lazy(() => import('./pages/restock/RestockPage'));
-const PaymentsPage = lazy(() => import('./pages/payments/PaymentsPage'));
-const ReportsPage = lazy(() => import('./pages/reports/ReportsPage'));
+const LandingPage = lazy(loadLandingPage);
+const DashboardPage = lazy(loadDashboardPage);
+const InventoryPage = lazy(loadInventoryPage);
+const InventoryBatchesPage = lazy(loadInventoryBatchesPage);
+const InventoryReceivePage = lazy(loadInventoryReceivePage);
+const QRScannerPage = lazy(loadQRScannerPage);
+const FifoQueuePage = lazy(loadFifoQueuePage);
+const UsedItemsPage = lazy(loadUsedItemsPage);
+const LabelSheetPage = lazy(loadLabelSheetPage);
+const BatchDetailPage = lazy(loadBatchDetailPage);
+const WarehousePage = lazy(loadWarehousePage);
+const SupplierPage = lazy(loadSupplierPage);
+const SlotMapPage = lazy(loadSlotMapPage);
+const SupplierDetailPage = lazy(loadSupplierDetailPage);
+const RestockPage = lazy(loadRestockPage);
+const PaymentsPage = lazy(loadPaymentsPage);
+const ReportsPage = lazy(loadReportsPage);
+const NotificationCenterPage = lazy(loadNotificationCenterPage);
+const NotificationPreferencesPage = lazy(loadNotificationPreferencesPage);
+const ManageUsersPage = lazy(loadManageUsersPage);
+const EmailLogsPage = lazy(loadEmailLogsPage);
+const AuditLogsPage = lazy(loadAuditLogsPage);
+const AcceptInvitationPage = lazy(loadAcceptInvitationPage);
+const InvitationPendingPage = lazy(loadInvitationPendingPage);
+const InvitationAcceptedPage = lazy(loadInvitationAcceptedPage);
 
 function RequireAuth({ children }) {
   const token = useAuthStore((state) => state.accessToken);
+  const hasHydrated = useAuthStore((state) => state.hasHydrated);
   const location = useLocation();
 
+  if (!hasHydrated) {
+    return <PageLoader />;
+  }
+
   if (!token) {
-    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+    return <Navigate to="/" replace state={{ from: location.pathname }} />;
   }
 
   return children;
@@ -33,7 +79,7 @@ function RequireAuth({ children }) {
 
 function RequireRole({ allowed, children }) {
   const role = useAuthStore((state) => state.role);
-  if (allowed.includes(role)) {
+  if (hasRole(role, allowed)) {
     return children;
   }
 
@@ -75,8 +121,7 @@ export default function App() {
         <Suspense fallback={<PageLoader />}>
           <Routes>
             <Route path="/" element={<LandingPage />} />
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/login" element={<Navigate to="/" replace />} />
             <Route
               element={
                 <RequireAuth>
@@ -86,8 +131,15 @@ export default function App() {
             >
               <Route path="dashboard" element={<DashboardPage />} />
               <Route path="inventory" element={<InventoryPage />} />
+              <Route path="inventory/batches" element={<InventoryBatchesPage />} />
+              <Route path="inventory/receive" element={<InventoryReceivePage />} />
+              <Route path="inventory/scan" element={<QRScannerPage />} />
+              <Route path="inventory/fifo" element={<FifoQueuePage />} />
+              <Route path="inventory/used" element={<UsedItemsPage />} />
+              <Route path="inventory/labels" element={<LabelSheetPage />} />
               <Route path="inventory/batch/:id" element={<BatchDetailPage />} />
               <Route path="warehouse" element={<WarehousePage />} />
+              <Route path="warehouse/map" element={<SlotMapPage />} />
               <Route
                 path="warehouse/suppliers"
                 element={
@@ -114,7 +166,15 @@ export default function App() {
                 }
               />
               <Route path="reports" element={<ReportsPage />} />
+              <Route path="notifications" element={<NotificationCenterPage />} />
+              <Route path="notification-preferences" element={<NotificationPreferencesPage />} />
+              <Route path="admin/users" element={<ManageUsersPage />} />
+              <Route path="admin/email-logs" element={<EmailLogsPage />} />
+              <Route path="admin/audit-logs" element={<AuditLogsPage />} />
             </Route>
+            <Route path="/invitation/accept" element={<AcceptInvitationPage />} />
+            <Route path="/invitation/pending" element={<InvitationPendingPage />} />
+            <Route path="/invitation/accepted" element={<InvitationAcceptedPage />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>

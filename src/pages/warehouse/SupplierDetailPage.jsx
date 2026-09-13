@@ -10,15 +10,24 @@ import Badge from '../../components/ui/Badge';
 import Spinner from '../../components/ui/Spinner';
 import EmptyState from '../../components/ui/EmptyState';
 import { formatCurrency, formatDate } from '../../utils/formatters';
+import { queryKeys } from '../../lib/queryKeys';
 
 export default function SupplierDetailPage() {
   const { id } = useParams();
-  const supplierQuery = useQuery({ queryKey: ['supplier', id], queryFn: () => warehouseApi.supplier(id), enabled: Boolean(id) });
-  const batchesQuery = useQuery({ queryKey: ['supplier-batches', id], queryFn: () => inventoryApi.batches({ limit: 400 }), enabled: Boolean(id) });
-  const paymentsQuery = useQuery({ queryKey: ['supplier-payments', id], queryFn: () => paymentApi.payments({ supplierId: id }), enabled: Boolean(id) });
+  const supplierQuery = useQuery({ queryKey: queryKeys.supplier(id), queryFn: () => warehouseApi.supplier(id), enabled: Boolean(id) });
+  const batchesQuery = useQuery({
+    queryKey: queryKeys.supplierBatches(id),
+    queryFn: () => inventoryApi.batches({ supplierId: id, limit: 200 }),
+    enabled: Boolean(id),
+  });
+  const paymentsQuery = useQuery({
+    queryKey: queryKeys.supplierPayments(id),
+    queryFn: () => paymentApi.payments({ supplierId: id }),
+    enabled: Boolean(id),
+  });
 
   const supplier = supplierQuery.data;
-  const batches = (batchesQuery.data?.batches || []).filter((batch) => String(batch.supplierId?._id || batch.supplierId) === String(id));
+  const batches = batchesQuery.data?.batches || [];
   const payments = paymentsQuery.data?.payments || [];
 
   const priceComparison = useMemo(() => {

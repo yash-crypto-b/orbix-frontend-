@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Edit2, Plus, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { warehouseApi } from '../../api/warehouseApi';
@@ -15,6 +15,8 @@ import Badge from '../../components/ui/Badge';
 import { Link } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import { hasRole } from '../../utils/roleGuard';
+import { queryKeys } from '../../lib/queryKeys';
+import { prefetchRoute } from '../../lib/navigationPrefetch';
 
 const supplierTemplate = {
   name: '',
@@ -27,6 +29,8 @@ const supplierTemplate = {
 export default function SupplierPage() {
   const queryClient = useQueryClient();
   const role = useAuthStore((state) => state.role);
+  const canManage = hasRole(role, ['admin', 'manager']);
+  const canAdmin = hasRole(role, ['admin']);
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -34,8 +38,9 @@ export default function SupplierPage() {
   const [form, setForm] = useState(supplierTemplate);
 
   const query = useQuery({
-    queryKey: ['suppliers', search],
+    queryKey: queryKeys.suppliers({ limit: 200, search }),
     queryFn: () => warehouseApi.suppliers({ limit: 200, search }),
+    placeholderData: keepPreviousData,
   });
 
   const saveMutation = useMutation({
@@ -77,7 +82,7 @@ export default function SupplierPage() {
           <CardTitle>Suppliers</CardTitle>
           <div className="toolbar">
             <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search suppliers" />
-            {hasRole(role, ['admin', 'manager']) ? (
+            {canManage ? (
               <Button
                 onClick={() => {
                   setEditing(null);
@@ -106,10 +111,15 @@ export default function SupplierPage() {
                 label: 'Actions',
                 render: (row) => (
                   <div className="row-actions">
-                    <Link className="icon-button icon-button--link" to={`/warehouse/suppliers/${row._id}`}>
+                    <Link
+                      className="icon-button icon-button--link"
+                      to={`/warehouse/suppliers/${row._id}`}
+                      onMouseEnter={() => prefetchRoute(queryClient, role, `/warehouse/suppliers/${row._id}`)}
+                      onFocus={() => prefetchRoute(queryClient, role, `/warehouse/suppliers/${row._id}`)}
+                    >
                       View
                     </Link>
-                    {hasRole(role, ['admin', 'manager']) ? (
+                    {canManage ? (
                       <button
                         type="button"
                         className="icon-button"
@@ -128,7 +138,7 @@ export default function SupplierPage() {
                         <Edit2 size={16} />
                       </button>
                     ) : null}
-                    {hasRole(role, ['admin']) ? (
+                    {canAdmin ? (
                       <button type="button" className="icon-button danger" onClick={() => setDeleteTarget(row)}>
                         <Trash2 size={16} />
                       </button>

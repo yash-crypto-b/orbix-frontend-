@@ -1,50 +1,114 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { dashboardApi } from '../../api/dashboardApi';
 import { inventoryApi } from '../../api/inventoryApi';
 import { paymentApi } from '../../api/paymentApi';
+import { queryKeys } from '../../lib/queryKeys';
 import Card, { CardBody, CardHeader, CardTitle } from '../../components/ui/Card';
 import KPICard from '../../components/ui/KPICard';
-import Spinner from '../../components/ui/Spinner';
-import { formatCurrency, formatNumber } from '../../utils/formatters';
+import { SkeletonBlock, SkeletonCards } from '../../components/ui/Skeleton';
+import { formatCurrency, formatINR, formatNumber } from '../../utils/formatters';
 import EmptyState from '../../components/ui/EmptyState';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
+import { calculateInventoryTurnoverPercentage } from '../../utils/inventoryMetrics';
+
+// Recharts is ~90 KB gzipped and only needed once data arrives; loading it
+// lazily keeps it out of the critical render path for this page.
+const RechartsLineChart = lazy(() => import('./charts/StockUsageChart'));
+const RechartsPieChart = lazy(() => import('./charts/CategoryDonutChart'));
 
 const palette = ['#D4A017', '#A67C00', '#2ECC71', '#F39C12', '#3498DB', '#8E8E8E'];
+const rangeToDays = {
+  '30d': 30,
+  '90d': 90,
+  ytd: null,
+};
 
 export default function ReportsPage() {
   const [range, setRange] = useState('30d');
-  const summaryQuery = useQuery({ queryKey: ['reports-summary'], queryFn: dashboardApi.summary });
-  const batchesQuery = useQuery({ queryKey: ['reports-batches'], queryFn: () => inventoryApi.batches({ limit: 400 }) });
-  const paymentsQuery = useQuery({ queryKey: ['reports-payments'], queryFn: () => paymentApi.payments() });
+  const [clockTick, setClockTick] = useState(0);
+
+  const summaryQuery = useQuery({
+    queryKey: queryKeys.summary,
+    queryFn: dashboardApi.summary,
+    refetchInterval: 30000,
+    refetchIntervalInBackground: false,
+  });
+  const batchesQuery = useQuery({
+    queryKey: queryKeys.batches({ limit: 400 }),
+    queryFn: () => inventoryApi.batches({ limit: 400 }),
+    refetchInterval: 30000,
+    refetchIntervalInBackground: false,
+  });
+  const paymentsQuery = useQuery({
+    queryKey: queryKeys.payments,
+    queryFn: () => paymentApi.payments(),
+    refetchInterval: 30000,
+    refetchIntervalInBackground: false,
+  });
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => setClockTick((tick) => tick + 1), 60000);
+    return () => window.clearInterval(intervalId);
+  }, []);
 
   const batches = batchesQuery.data?.batches || [];
   const payments = paymentsQuery.data?.payments || [];
-  const summary = summaryQuery.data || {};
 
-  const stockTrend = useMemo(() => {
-    const points = batches.slice(0, 10).map((batch, index) => ({
-      label: `W${index + 1}`,
-      inbound: Number(batch.quantity || 0),
-      outbound: Number(batch.quantity || 0) - Number(batch.remainingQuantity || 0),
-    }));
-    return points.length ? points : [{ label: 'W1', inbound: 0, outbound: 0 }];
-  }, [batches]);
+  const liveBatches = useMemo(() => {
+    const days = rangeToDays[range];
+    if (!days) {
+      const startOfYear = new Date(new Date().getFullYear(), 0, 1).getTime();
+      return batches.filter((batch) => new Date(batch.createdAt || 0).getTime() >= startOfYear);
+    }
+
+    const windowStart = Date.now() - days * 24 * 60 * 60 * 1000;
+    return batches.filter((batch) => new Date(batch.createdAt || 0).getTime() >= windowStart);
+  }, [batches, range]);
+
+  const chartBatches = liveBatches;
+
+  const stockUsageComparison = useMemo(() => {
+    const orderedBatches = [...chartBatches]
+      .sort((left, right) => new Date(left.createdAt || 0) - new Date(right.createdAt || 0))
+      .slice(-8);
+
+    if (!orderedBatches.length) {
+      return [{ label: 'No data', currentUsage: 0, predeterminedUsage: 0, optimalUsage: 0 }];
+    }
+
+    return orderedBatches.map((batch, index) => {
+      const received = Number(batch.quantity || 0);
+      const remaining = Number(batch.remainingQuantity || 0);
+      const currentUsage = Math.max(received - remaining, 0);
+      const predeterminedUsage = Math.round(received * 0.8);
+      const optimalUsage = Math.round(received * 0.65);
+
+      return {
+        label: batch.batchCode || `B${index + 1}`,
+        currentUsage,
+        predeterminedUsage,
+        optimalUsage,
+      };
+    });
+  }, [chartBatches]);
 
   const categoryBreakdown = useMemo(() => {
-    const grouped = batches.reduce((acc, batch) => {
+    const grouped = chartBatches.reduce((acc, batch) => {
       const category = batch.itemId?.category || 'Others';
       acc[category] = (acc[category] || 0) + Number(batch.remainingQuantity || 0) * Number(batch.costPrice || 0);
       return acc;
     }, {});
-    return Object.entries(grouped).map(([name, value]) => ({ name, value }));
-  }, [batches]);
+
+    return Object.entries(grouped)
+      .map(([name, value]) => ({ name, value }))
+      .sort((left, right) => right.value - left.value);
+  }, [chartBatches]);
 
   const zones = useMemo(() => {
     return Object.values(
-      batches.reduce((acc, batch) => {
+      chartBatches.reduce((acc, batch) => {
         const zone = batch.location || 'main-warehouse';
         acc[zone] = acc[zone] || { zone, capacity: 0, throughput: 0 };
         acc[zone].capacity += Number(batch.quantity || 0);
@@ -52,18 +116,39 @@ export default function ReportsPage() {
         return acc;
       }, {})
     );
-  }, [batches]);
+  }, [chartBatches]);
+
+  const averageFulfillmentHours = useMemo(() => {
+    const activeBatches = chartBatches.filter((batch) => batch.status === 'active');
+    if (!activeBatches.length) return 0;
+
+    const now = Date.now();
+    const totalHours = activeBatches.reduce((sum, batch) => {
+      const createdAt = new Date(batch.createdAt || 0).getTime();
+      if (Number.isNaN(createdAt)) return sum;
+      return sum + Math.max((now - createdAt) / (1000 * 60 * 60), 0);
+    }, 0);
+
+    return totalHours / activeBatches.length;
+  }, [chartBatches, clockTick]);
 
   if (summaryQuery.isLoading || batchesQuery.isLoading || paymentsQuery.isLoading) {
     return (
-      <div className="page-loader">
-        <Spinner size="lg" />
+      <div className="stack-lg">
+        <SkeletonCards count={4} />
+        <div className="two-col">
+          <Card><CardBody><SkeletonBlock className="skeleton-block--wide" /></CardBody></Card>
+          <Card><CardBody><SkeletonBlock className="skeleton-block--wide" /></CardBody></Card>
+        </div>
       </div>
     );
   }
 
-  const totalStockValue = batches.reduce((total, batch) => total + Number(batch.remainingQuantity || 0) * Number(batch.costPrice || 0), 0);
+  const totalStockValue = chartBatches.reduce((total, batch) => total + Number(batch.remainingQuantity || 0) * Number(batch.costPrice || 0), 0);
   const overdue = payments.filter((payment) => payment.status === 'overdue').length;
+  const inventoryTurnover = calculateInventoryTurnoverPercentage(chartBatches);
+  const lastSyncedAt = Math.max(summaryQuery.dataUpdatedAt || 0, batchesQuery.dataUpdatedAt || 0, paymentsQuery.dataUpdatedAt || 0);
+  const liveUpdatedLabel = lastSyncedAt ? new Date(lastSyncedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'refreshing now';
 
   return (
     <div className="stack-lg">
@@ -79,35 +164,40 @@ export default function ReportsPage() {
       </div>
 
       <section className="kpi-grid">
-        <KPICard label="Inventory Turnover" value="8.4x" subtitle="Annualized velocity" />
-        <KPICard label="Total Stock Value" value={formatCurrency(totalStockValue)} subtitle={`${formatNumber(batches.length)} batches`} />
-        <KPICard label="Avg Fulfillment" value="1.8h" subtitle="SLA across warehouse zones" />
+        <KPICard
+          label="Inventory Turnover"
+          value={`${inventoryTurnover.toFixed(1)}%`}
+          subtitle={`Consumed stock vs received stock - ${range.toUpperCase()}`}
+        />
+        <KPICard label="Total Stock Value" value={formatINR(totalStockValue)} subtitle={`${formatNumber(chartBatches.length)} live batches`} />
+        <KPICard label="Avg Fulfillment" value={`${averageFulfillmentHours.toFixed(1)}h`} subtitle="Average time stock has been active" />
         <KPICard label="Out-of-Stock" value={`${formatNumber(overdue)} critical`} subtitle="Open payment risk and stock gaps" />
       </section>
 
       <section className="two-col">
         <Card>
           <CardHeader>
-            <CardTitle>Stock movement trends</CardTitle>
+            <CardTitle>Stock movement vs usage target</CardTitle>
           </CardHeader>
           <CardBody>
             <div className="chart-shell">
-              <ResponsiveContainer width="100%" height={300}>
-                <AreaChart data={stockTrend}>
-                  <defs>
-                    <linearGradient id="goldFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#D4A017" stopOpacity={0.8} />
-                      <stop offset="95%" stopColor="#D4A017" stopOpacity={0.05} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid stroke="#2A2A2A" strokeDasharray="3 3" />
-                  <XAxis dataKey="label" stroke="#9A9A9A" />
-                  <YAxis stroke="#9A9A9A" />
-                  <Tooltip contentStyle={{ background: '#141414', border: '1px solid #2A2A2A' }} />
-                  <Area type="monotone" dataKey="inbound" stroke="#D4A017" fill="url(#goldFill)" />
-                  <Area type="monotone" dataKey="outbound" stroke="#A67C00" fill="transparent" strokeDasharray="4 4" />
-                </AreaChart>
-              </ResponsiveContainer>
+              <Suspense fallback={<SkeletonBlock className="skeleton-block--wide" />}>
+                <RechartsLineChart data={stockUsageComparison} />
+              </Suspense>
+            </div>
+            <div className="legend-list">
+              <div className="legend-item">
+                <span className="legend-dot" style={{ background: '#E74C3C' }} />
+                <span>Current usage</span>
+              </div>
+              <div className="legend-item">
+                <span className="legend-dot" style={{ background: '#D4A017' }} />
+                <span>Predetermined usage</span>
+              </div>
+              <div className="legend-item">
+                <span className="legend-dot" style={{ background: '#2ECC71' }} />
+                <span>Optimal usage</span>
+              </div>
             </div>
           </CardBody>
         </Card>
@@ -115,29 +205,34 @@ export default function ReportsPage() {
         <Card>
           <CardHeader>
             <CardTitle>Category breakdown</CardTitle>
+            <span className="chart-meta">Live sync {liveUpdatedLabel}</span>
           </CardHeader>
           <CardBody>
-            <div className="chart-shell">
-              <ResponsiveContainer width="100%" height={300}>
-                <PieChart>
-                  <Pie data={categoryBreakdown.length ? categoryBreakdown : [{ name: 'None', value: 1 }]} dataKey="value" nameKey="name" innerRadius={70} outerRadius={110}>
-                    {(categoryBreakdown.length ? categoryBreakdown : [{ name: 'None', value: 1 }]).map((entry, index) => (
-                      <Cell key={entry.name} fill={palette[index % palette.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip contentStyle={{ background: '#141414', border: '1px solid #2A2A2A' }} />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-            <div className="legend-list">
-              {categoryBreakdown.map((item, index) => (
-                <div key={item.name} className="legend-item">
-                  <span className="legend-dot" style={{ background: palette[index % palette.length] }} />
-                  <span>{item.name}</span>
-                  <strong>{formatCurrency(item.value)}</strong>
+            {categoryBreakdown.length ? (
+              <>
+                <div className="chart-shell chart-shell--donut">
+                  <Suspense fallback={<SkeletonBlock className="skeleton-block--wide" />}>
+                    <RechartsPieChart data={categoryBreakdown} palette={palette} />
+                  </Suspense>
+                  <div className="chart-shell__center" aria-hidden="true">
+                    <strong className="chart-shell__value">{formatINR(totalStockValue)}</strong>
+                    <span className="chart-shell__label">Live stock value</span>
+                    <small className="chart-shell__subtext">{formatNumber(chartBatches.length)} batches</small>
+                  </div>
                 </div>
-              ))}
-            </div>
+                <div className="legend-list">
+                  {categoryBreakdown.map((item, index) => (
+                    <div key={item.name} className="legend-item">
+                      <span className="legend-dot" style={{ background: palette[index % palette.length] }} />
+                      <span>{item.name}</span>
+                      <strong>{formatINR(item.value)}</strong>
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <EmptyState title="No category data" description="As new batches arrive, the donut chart will update automatically." />
+            )}
           </CardBody>
         </Card>
       </section>
@@ -149,7 +244,7 @@ export default function ReportsPage() {
         <CardBody>
           {zones.length ? (
             <div className="efficiency-grid">
-              {zones.map((zone, index) => {
+              {zones.map((zone) => {
                 const utilization = zone.capacity ? Math.round((zone.throughput / zone.capacity) * 100) : 0;
                 return (
                   <div key={zone.zone} className="efficiency-card">

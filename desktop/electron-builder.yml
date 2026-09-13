@@ -1,0 +1,28 @@
+appId: com.orbix.desktop
+productName: Orbix Inventory
+executableName: orbix-inventory
+directories:
+  output: ../.freebuff/orbix-release
+files:
+  - dist/**/*
+  - desktop/electron.cjs
+  - desktop/preload.cjs
+win:
+  # NSIS only. latest.yml is shared across targets and always records the
+  # last-built artifact, so mixing targets in one run makes the update
+  # channel point at a portable exe that cannot be auto-installed. Build a
+  # portable exe on demand with:
+  #   npx electron-builder --config desktop/electron-builder.yml --win portable
+  target:
+    - nsis
+  artifactName: Orbix-Inventory-${version}-${arch}.${ext}
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+publish:
+  # electron-updater reads latest.yml from this URL to discover new releases.
+  # Placeholder only — the Electron main process overrides the feed URL at
+  # runtime via ORBIX_UPDATE_URL, so this value does not need to be correct.
+  provider: generic
+  url: https://orbix-updates-placeholder/downloads/
+  channel: latest

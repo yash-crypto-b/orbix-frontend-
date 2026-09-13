@@ -16,36 +16,64 @@ import EmptyState from '../../components/ui/EmptyState';
 import { formatDate, formatNumber } from '../../utils/formatters';
 import { useAuthStore } from '../../store/authStore';
 import { hasRole } from '../../utils/roleGuard';
+import { queryKeys } from '../../lib/queryKeys';
 
 export default function RestockPage() {
   const queryClient = useQueryClient();
   const role = useAuthStore((state) => state.role);
+  const canManage = hasRole(role, ['admin', 'manager']);
+  const canAdmin = hasRole(role, ['admin']);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [form, setForm] = useState({ itemId: '', minimumThreshold: '', optimalRestockQuantity: '' });
 
-  const alertsQuery = useQuery({ queryKey: ['restock-alerts'], queryFn: () => restockApi.alerts() });
-  const itemsQuery = useQuery({ queryKey: ['restock-items'], queryFn: () => inventoryApi.items({ limit: 500 }) });
+  const alertsQuery = useQuery({ queryKey: queryKeys.restockAlerts, queryFn: () => restockApi.alerts() });
+  const itemsQuery = useQuery({ queryKey: queryKeys.items({ limit: 500 }), queryFn: () => inventoryApi.items({ limit: 500 }) });
 
   const saveMutation = useMutation({
     mutationFn: async (payload) => (editing ? restockApi.updateAlert(editing._id, payload) : restockApi.createAlert(payload)),
-    onSuccess: async () => {
+    onSuccess: (savedAlert) => {
+      queryClient.setQueryData(queryKeys.restockAlerts, (current) => {
+        if (!current?.alerts) {
+          return current;
+        }
+
+        if (editing) {
+          return {
+            ...current,
+            alerts: current.alerts.map((alert) => (alert._id === editing._id ? { ...alert, ...savedAlert } : alert)),
+          };
+        }
+
+        return {
+          ...current,
+          alerts: [savedAlert, ...current.alerts],
+        };
+      });
       toast.success(editing ? 'Alert updated' : 'Alert created');
       setModalOpen(false);
       setEditing(null);
       setForm({ itemId: '', minimumThreshold: '', optimalRestockQuantity: '' });
-      await queryClient.invalidateQueries({ queryKey: ['restock-alerts'] });
     },
     onError: (error) => toast.error(error?.response?.data?.error?.message || 'Unable to save alert'),
   });
 
   const deleteMutation = useMutation({
     mutationFn: restockApi.deleteAlert,
-    onSuccess: async () => {
+    onSuccess: () => {
+      queryClient.setQueryData(queryKeys.restockAlerts, (current) => {
+        if (!current?.alerts) {
+          return current;
+        }
+
+        return {
+          ...current,
+          alerts: current.alerts.filter((alert) => alert._id !== deleteTarget?._id),
+        };
+      });
       toast.success('Alert removed');
       setDeleteTarget(null);
-      await queryClient.invalidateQueries({ queryKey: ['restock-alerts'] });
     },
     onError: (error) => toast.error(error?.response?.data?.error?.message || 'Unable to remove alert'),
   });
@@ -67,7 +95,7 @@ export default function RestockPage() {
       <Card>
         <CardHeader>
           <CardTitle>Restock alerts</CardTitle>
-          {hasRole(role, ['admin', 'manager']) ? (
+          {canManage ? (
             <Button onClick={() => setModalOpen(true)}>
               <Plus size={16} />
               Add Alert
@@ -103,7 +131,7 @@ export default function RestockPage() {
                 label: 'Actions',
                 render: (row) => (
                   <div className="row-actions">
-                    {hasRole(role, ['admin', 'manager']) ? (
+                    {canManage ? (
                       <button
                         type="button"
                         className="icon-button"
@@ -120,7 +148,7 @@ export default function RestockPage() {
                         <Edit2 size={16} />
                       </button>
                     ) : null}
-                    {hasRole(role, ['admin']) ? (
+                    {canAdmin ? (
                       <button type="button" className="icon-button danger" onClick={() => setDeleteTarget(row)}>
                         <Trash2 size={16} />
                       </button>

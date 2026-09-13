@@ -1,81 +1,90 @@
-import { useMemo, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useParams } from 'react-router-dom';
-import toast from 'react-hot-toast';
+import { useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Send, Pencil, QrCode, ArrowLeft, Clock, PackageOpen } from 'lucide-react';
 import { inventoryApi } from '../../api/inventoryApi';
+import { queryKeys } from '../../lib/queryKeys';
 import Card, { CardBody, CardHeader, CardTitle } from '../../components/ui/Card';
-import Table from '../../components/ui/Table';
 import Badge from '../../components/ui/Badge';
-import Input from '../../components/ui/Input';
 import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
 import Spinner from '../../components/ui/Spinner';
 import EmptyState from '../../components/ui/EmptyState';
-import { formatCurrency, formatDate, formatNumber } from '../../utils/formatters';
+import QRLabel from '../../components/qr/QRLabel';
+import DispatchModal from '../../components/inventory/DispatchModal';
+import InventoryUpdateModal from '../../components/inventory/InventoryUpdateModal';
+import InventoryStatusBadge from '../../components/inventory/InventoryStatusBadge';
+import { isCompletedBatchStatus } from '../../utils/batchStatus';
+import { formatDate, formatDateTime, formatNumber, timeFromNow } from '../../utils/formatters';
+
+const TRANSACTION_LABELS = {
+  RECEIVED: 'Inventory received',
+  ADJUSTMENT: 'Quantity adjusted',
+  DISPATCHED: 'Units dispatched',
+  USED: 'Units used',
+  RETURNED: 'Units returned',
+  TRANSFERRED: 'Units transferred',
+};
+
+const TRANSACTION_LABEL_KEYS = new Set(Object.keys(TRANSACTION_LABELS));
+
+const describeTransaction = (type) =>
+  TRANSACTION_LABEL_KEYS.has(type) ? TRANSACTION_LABELS[type] : 'Inventory movement';
+
+const TransactionRow = ({ transaction }) => {
+  const delta = Number(transaction.quantity ?? 0);
+  const deltaClass =
+    transaction.type === 'DISPATCHED' || transaction.type === 'USED'
+      ? 'delta delta--out'
+      : transaction.type === 'RECEIVED' || transaction.type === 'RETURNED'
+        ? 'delta delta--in'
+        : 'delta';
+
+  return (
+    <article className="txn-row" key={transaction.id}>
+      <span className="txn-row__dot" aria-hidden="true" />
+      <div className="txn-row__body">
+        <div className="txn-row__head">
+          <strong>{describeTransaction(transaction.type)}</strong>
+          <span className={deltaClass}>
+            {transaction.type === 'DISPATCHED' || transaction.type === 'USED' ? '-' : '+'}
+            {formatNumber(delta)}
+          </span>
+        </div>
+        <p className="txn-row__meta">
+          {formatNumber(transaction.previousQuantity ?? 0)} → {formatNumber(transaction.newQuantity ?? 0)} units
+          {transaction.notes ? <span> · {transaction.notes}</span> : null}
+        </p>
+        <small className="txn-row__time">{formatDateTime(transaction.createdAt)}</small>
+      </div>
+    </article>
+  );
+};
 
 export default function BatchDetailPage() {
-  const { id } = useParams();
-  const queryClient = useQueryClient();
-  const [consumeQty, setConsumeQty] = useState('');
-  const [transferQty, setTransferQty] = useState('');
-  const [destination, setDestination] = useState('');
+  const { id: identifier } = useParams();
+  const navigate = useNavigate();
   const [qrOpen, setQrOpen] = useState(false);
+  const [dispatchOpen, setDispatchOpen] = useState(false);
+  const [updateOpen, setUpdateOpen] = useState(false);
 
-  const batchQuery = useQuery({ queryKey: ['batch', id], queryFn: () => inventoryApi.batch(id), enabled: Boolean(id) });
-
-  const itemId = batchQuery.data?.itemId?._id || batchQuery.data?.itemId;
-  const relatedBatchesQuery = useQuery({
-    queryKey: ['item-batches', itemId],
-    queryFn: () => inventoryApi.batches({ itemId }),
-    enabled: Boolean(itemId),
+  const batchQuery = useQuery({
+    queryKey: queryKeys.inventoryBatch(identifier),
+    queryFn: () => inventoryApi.inventoryBatch(identifier),
+    enabled: Boolean(identifier),
+    placeholderData: keepPreviousData,
+    retry: false,
   });
 
-  const qrQuery = useQuery({
-    queryKey: ['batch-qr', id],
-    queryFn: () => inventoryApi.batchQR(id),
-    enabled: Boolean(id) && qrOpen,
+  const batchId = batchQuery.data?.id;
+  const transactionsQuery = useQuery({
+    queryKey: queryKeys.batchTransactions(batchId),
+    queryFn: () => inventoryApi.batchTransactions(batchId, { limit: 100 }),
+    enabled: Boolean(batchId),
+    placeholderData: keepPreviousData,
   });
 
-  const consumeMutation = useMutation({
-    mutationFn: inventoryApi.consumeStock,
-    onSuccess: async () => {
-      toast.success('First in first out consume recorded');
-      setConsumeQty('');
-      await queryClient.invalidateQueries({ queryKey: ['batch', id] });
-      await queryClient.invalidateQueries({ queryKey: ['item-batches', itemId] });
-    },
-    onError: (error) => toast.error(error?.response?.data?.error?.message || 'Unable to consume stock'),
-  });
-
-  const transferMutation = useMutation({
-    mutationFn: inventoryApi.transferStock,
-    onSuccess: async () => {
-      toast.success('Stock transferred');
-      setTransferQty('');
-      setDestination('');
-      await queryClient.invalidateQueries({ queryKey: ['batch', id] });
-      await queryClient.invalidateQueries({ queryKey: ['item-batches', itemId] });
-    },
-    onError: (error) => toast.error(error?.response?.data?.error?.message || 'Unable to transfer stock'),
-  });
-
-  const batch = batchQuery.data;
-  const relatedBatches = relatedBatchesQuery.data?.batches || [];
-  const oldestBatchId = relatedBatches[0]?._id;
-
-  const fifoPreview = useMemo(() => {
-    const count = Number(consumeQty);
-    if (!count || !relatedBatches.length) return [];
-    let remaining = count;
-    return relatedBatches.map((batchItem) => {
-      if (remaining <= 0) return null;
-      const consumed = Math.min(Number(batchItem.remainingQuantity || 0), remaining);
-      remaining -= consumed;
-      return consumed > 0 ? { batchCode: batchItem.batchCode, consumed } : null;
-    }).filter(Boolean);
-  }, [consumeQty, relatedBatches]);
-
-  if (batchQuery.isLoading || relatedBatchesQuery.isLoading) {
+  if (batchQuery.isPending) {
     return (
       <div className="page-loader">
         <Spinner size="lg" />
@@ -83,115 +92,126 @@ export default function BatchDetailPage() {
     );
   }
 
-  if (!batch) {
-    return <EmptyState title="Batch not found" description="Pick another batch from inventory." />;
+  if (batchQuery.isError || !batchQuery.data) {
+    return (
+      <EmptyState
+        icon={<PackageOpen size={28} />}
+        title="Batch not found"
+        description="The scanned code or URL does not match a batch. Verify the code and try again."
+        actionLabel="Back to batches"
+        onAction={() => navigate('/inventory/batches')}
+      />
+    );
   }
+
+  const batch = batchQuery.data;
+  const completed = isCompletedBatchStatus(batch.status);
+  const received = Number(batch.quantity ?? 0);
+  const current = Number(batch.remainingQuantity ?? 0);
+  const used = Number(batch.usedQuantity ?? received - current);
+  const transactions = transactionsQuery.data?.transactions || [];
 
   return (
     <div className="stack-lg">
+      <div className="toolbar toolbar--spread">
+        <Link className="icon-button icon-button--link" to="/inventory/batches">
+          <ArrowLeft size={16} /> All batches
+        </Link>
+      </div>
+
       <Card>
         <CardHeader>
           <CardTitle>
-            Batch {batch.batchCode} {batch._id === oldestBatchId ? <Badge status="low-stock">SELL FIRST</Badge> : null}
+            <span className="mono accent">{batch.batchCode}</span>{' '}
+            <InventoryStatusBadge status={batch.status} />
           </CardTitle>
           <div className="toolbar">
-            <Button variant="ghost" onClick={() => setQrOpen(true)}>
-              View QR
+            <Button variant="ghost" onClick={() => setQrOpen(true)} type="button">
+              <QrCode size={16} /> QR label
+            </Button>
+            <Button variant="ghost" onClick={() => setUpdateOpen(true)} type="button" disabled={completed}>
+              <Pencil size={16} /> Update
+            </Button>
+            <Button onClick={() => setDispatchOpen(true)} type="button" disabled={completed}>
+              <Send size={16} /> Dispatch
             </Button>
           </div>
         </CardHeader>
         <CardBody>
-          <div className="detail-grid">
-            <div><span>Item</span><strong>{batch.itemId?.name}</strong></div>
-            <div><span>SKU</span><strong className="mono accent">{batch.itemId?.sku}</strong></div>
-            <div><span>Supplier</span><strong>{batch.supplierId?.name}</strong></div>
-            <div><span>Location</span><strong>{batch.location}</strong></div>
-            <div><span>Remaining</span><strong>{formatNumber(batch.remainingQuantity)}</strong></div>
-            <div><span>Cost Price</span><strong>{formatCurrency(batch.costPrice)}</strong></div>
-            <div><span>Received</span><strong>{formatDate(batch.createdAt)}</strong></div>
-            <div><span>Status</span><Badge status={batch.status}>{batch.status}</Badge></div>
+          <div className="detail-grid detail-grid--three">
+            <div><span>Product</span><strong>{batch.itemId?.name || '—'}</strong></div>
+            <div><span>SKU</span><strong className="mono accent">{batch.itemId?.sku || '—'}</strong></div>
+            <div><span>Supplier</span><strong>{batch.supplierId?.name || '—'}</strong></div>
+            <div><span>Slot</span><strong className="mono">{batch.slotId?.slotCode || 'Unassigned'}</strong></div>
+            <div><span>Received</span><strong>{formatDate(batch.receivedAt || batch.createdAt)}</strong></div>
+            <div><span>Last updated</span><strong title={formatDateTime(batch.updatedAt)}>{timeFromNow(batch.updatedAt)}</strong></div>
+            <div><span>QR identifier</span><strong className="mono">ORBIX-BATCH:{batch.batchCode}</strong></div>
+            {batch.expiryDate ? <div><span>Expiry</span><strong>{formatDate(batch.expiryDate)}</strong></div> : null}
+            {completed && batch.completedAt ? <div><span>Completed</span><strong>{formatDate(batch.completedAt)}</strong></div> : null}
           </div>
         </CardBody>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle>First in first out batches</CardTitle>
+          <CardTitle>Current state</CardTitle>
         </CardHeader>
         <CardBody>
-          <Table
-            rowKey="_id"
-            columns={[
-              { key: 'batchCode', label: 'Batch Code', render: (row) => <span className="mono accent">{row.batchCode}</span> },
-              { key: 'supplier', label: 'Supplier', render: (row) => row.supplierId?.name || '-' },
-              { key: 'received', label: 'Received', render: (row) => formatDate(row.createdAt) },
-              { key: 'qty', label: 'Qty Remaining', render: (row) => row.remainingQuantity },
-              { key: 'cost', label: 'Cost Price', render: (row) => formatCurrency(row.costPrice) },
-              { key: 'location', label: 'Location', render: (row) => row.location },
-              { key: 'status', label: 'Status', render: (row) => <Badge status={row.status}>{row.status}</Badge> },
-            ]}
-            rows={relatedBatches}
-            empty={<EmptyState title="No batches" description="This item has no additional batches yet." />}
-          />
+          <div className="detail-grid detail-grid--three">
+            <div><span>Received quantity</span><strong>{formatNumber(received)}</strong></div>
+            <div><span>Used quantity</span><strong>{formatNumber(used)}</strong></div>
+            <div>
+              <span>Remaining</span>
+              <strong className={current === 0 ? 'text-danger' : 'text-success'}>{formatNumber(current)}</strong>
+            </div>
+          </div>
         </CardBody>
       </Card>
 
-      <div className="two-col">
-        <Card>
-          <CardHeader>
-            <CardTitle>Consume stock</CardTitle>
-          </CardHeader>
-          <CardBody>
-            <div className="stack">
-              <Input label="Quantity to consume" type="number" value={consumeQty} onChange={(event) => setConsumeQty(event.target.value)} />
-              <div className="preview-box">
-                {fifoPreview.length ? fifoPreview.map((row) => <div key={row.batchCode}>{row.batchCode}: {row.consumed}</div>) : <span>First in first out preview will appear here.</span>}
-              </div>
-              <Button
-                onClick={() => consumeMutation.mutate({ itemId, quantity: Number(consumeQty) })}
-                disabled={!consumeQty || consumeMutation.isPending}
-              >
-                {consumeMutation.isPending ? <Spinner size="sm" /> : 'Confirm consume'}
-              </Button>
+      <Card>
+        <CardHeader>
+          <CardTitle>Activity timeline</CardTitle>
+          <Badge status="muted">{transactions.length} events</Badge>
+        </CardHeader>
+        <CardBody>
+          {transactionsQuery.isPending ? (
+            <div className="page-loader"><Spinner /></div>
+          ) : transactions.length ? (
+            <div className="txn-timeline">
+              {transactions.map((transaction) => (
+                <TransactionRow key={transaction.id} transaction={transaction} />
+              ))}
             </div>
-          </CardBody>
-        </Card>
+          ) : (
+            <EmptyState
+              icon={<Clock size={24} />}
+              title="No transactions yet"
+              description="Every receipt, dispatch and adjustment for this batch is recorded here."
+            />
+          )}
+        </CardBody>
+      </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Transfer stock</CardTitle>
-          </CardHeader>
-          <CardBody>
-            <div className="stack">
-              <Input label="Destination location" value={destination} onChange={(event) => setDestination(event.target.value)} />
-              <Input label="Quantity" type="number" value={transferQty} onChange={(event) => setTransferQty(event.target.value)} />
-              <Button
-                onClick={() =>
-                  transferMutation.mutate({
-                    sourceBatchId: id,
-                    destinationLocation: destination,
-                    quantityToTransfer: Number(transferQty),
-                  })
-                }
-                disabled={!destination || !transferQty || transferMutation.isPending}
-              >
-                {transferMutation.isPending ? <Spinner size="sm" /> : 'Transfer'}
-              </Button>
-            </div>
-          </CardBody>
-        </Card>
-      </div>
-
-      <Modal open={qrOpen} onClose={() => setQrOpen(false)} title={`QR for ${batch.batchCode}`}>
-        {qrQuery.isLoading ? (
-          <Spinner size="lg" />
-        ) : (
-          <div className="qr-view">
-            <img src={qrQuery.data?.qrCode} alt={batch.batchCode} />
-            <div className="mono">{qrQuery.data?.batchCode}</div>
-          </div>
-        )}
+      <Modal open={qrOpen} onClose={() => setQrOpen(false)} title={`QR label — ${batch.batchCode}`}>
+        <QRLabel
+          identifier={batch.batchCode}
+          productName={batch.itemId?.name}
+          slotCode={batch.slotId?.slotCode}
+          onClose={() => setQrOpen(false)}
+        />
       </Modal>
+
+      <DispatchModal
+        open={dispatchOpen}
+        batch={batch}
+        onClose={() => setDispatchOpen(false)}
+        onDispatched={() => setDispatchOpen(false)}
+      />
+      <InventoryUpdateModal
+        open={updateOpen}
+        batch={batch}
+        onClose={() => setUpdateOpen(false)}
+      />
     </div>
   );
 }

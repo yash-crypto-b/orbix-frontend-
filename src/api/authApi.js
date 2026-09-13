@@ -20,4 +20,8 @@ export const authApi = {
     const { data } = await api.post('/auth/refresh-token', payload);
     return data.data;
   },
+  me: async () => {
+    const { data } = await api.get('/auth/me');
+    return data.data;
+  },
 };

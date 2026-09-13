@@ -3,11 +3,13 @@ import { persist } from 'zustand/middleware';
 
 export const useAuthStore = create(
   persist(
-    (set, get) => ({
+    (set) => ({
+      hasHydrated: false,
       accessToken: null,
       refreshToken: null,
-      role: 'manager',
+      role: 'owner',
       user: null,
+      setHasHydrated: (hasHydrated) => set({ hasHydrated }),
       setTokens: ({ accessToken, refreshToken, user } = {}) =>
         set((state) => {
           const nextUser = user ?? state.user;
@@ -15,12 +17,19 @@ export const useAuthStore = create(
             accessToken: accessToken ?? state.accessToken,
             refreshToken: refreshToken ?? state.refreshToken,
             user: user ?? state.user,
-            role: nextUser?.role ?? state.role,
+            role: 'owner',
           };
         }),
       setUser: (user) => set({ user }),
-      setRole: (role) => set({ role }),
-      logout: () => set({ accessToken: null, refreshToken: null, user: null, role: 'manager' }),
+      setRole: (role) =>
+        set((state) => {
+          const nextRole = String(role || '').trim().toLowerCase() || 'staff';
+          return {
+            role: nextRole,
+            user: state.user ? { ...state.user, role: nextRole } : state.user,
+          };
+        }),
+      logout: () => set({ accessToken: null, refreshToken: null, user: null, role: 'owner' }),
     }),
     {
       name: 'orbix-auth',
@@ -30,6 +39,10 @@ export const useAuthStore = create(
         role: state.role,
         user: state.user,
       }),
+      onRehydrateStorage: () => (state) => {
+        state?.setRole('owner');
+        state?.setHasHydrated(true);
+      },
     }
   )
 );

@@ -1,8 +1,17 @@
 import { Outlet } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
+import useInventoryRealtime from '../../hooks/useInventoryRealtime';
+import useRestockAlertsRealtime from '../../hooks/useRestockAlertsRealtime';
 
 export default function AppLayout() {
+  // Pushes items-table changes from Supabase Realtime into the TanStack Query
+  // cache, so inventory sections update instantly for every signed-in user.
+  useInventoryRealtime();
+  // Same for restock alerts: the cron monitor flips isTriggered on its own
+  // schedule, so realtime is what makes triggered alerts appear instantly.
+  useRestockAlertsRealtime();
+
   return (
     <div className="app-shell">
       <Sidebar />

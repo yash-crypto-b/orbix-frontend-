@@ -16,45 +16,85 @@ import EmptyState from '../../components/ui/EmptyState';
 import { daysUntil, formatCurrency, formatDate } from '../../utils/formatters';
 import { useAuthStore } from '../../store/authStore';
 import { hasRole } from '../../utils/roleGuard';
+import { queryKeys } from '../../lib/queryKeys';
 
 export default function PaymentsPage() {
   const queryClient = useQueryClient();
   const role = useAuthStore((state) => state.role);
+  const canManage = hasRole(role, ['admin', 'manager']);
+  const canAdmin = hasRole(role, ['admin']);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [form, setForm] = useState({ supplierId: '', invoiceNumber: '', amount: '', dueDate: '', notes: '' });
 
-  const paymentsQuery = useQuery({ queryKey: ['payments'], queryFn: () => paymentApi.payments() });
-  const suppliersQuery = useQuery({ queryKey: ['payment-suppliers'], queryFn: () => warehouseApi.suppliers({ limit: 200 }) });
+  const paymentsQuery = useQuery({ queryKey: queryKeys.payments, queryFn: () => paymentApi.payments() });
+  const suppliersQuery = useQuery({
+    queryKey: queryKeys.suppliers({ limit: 200 }),
+    queryFn: () => warehouseApi.suppliers({ limit: 200 }),
+  });
 
   const saveMutation = useMutation({
     mutationFn: async (payload) => (editing ? paymentApi.updatePayment(editing._id, payload) : paymentApi.createPayment(payload)),
-    onSuccess: async () => {
+    onSuccess: (savedPayment) => {
+      queryClient.setQueryData(queryKeys.payments, (current) => {
+        if (!current?.payments) {
+          return current;
+        }
+
+        if (editing) {
+          return {
+            ...current,
+            payments: current.payments.map((payment) => (payment._id === editing._id ? { ...payment, ...savedPayment } : payment)),
+          };
+        }
+
+        return {
+          ...current,
+          payments: [savedPayment, ...current.payments],
+        };
+      });
       toast.success(editing ? 'Payment updated' : 'Payment created');
       setModalOpen(false);
       setEditing(null);
       setForm({ supplierId: '', invoiceNumber: '', amount: '', dueDate: '', notes: '' });
-      await queryClient.invalidateQueries({ queryKey: ['payments'] });
     },
     onError: (error) => toast.error(error?.response?.data?.error?.message || 'Unable to save payment'),
   });
 
   const markPaidMutation = useMutation({
     mutationFn: ({ id, payload }) => paymentApi.updatePayment(id, payload),
-    onSuccess: async () => {
+    onSuccess: (updatedPayment) => {
+      queryClient.setQueryData(queryKeys.payments, (current) => {
+        if (!current?.payments) {
+          return current;
+        }
+
+        return {
+          ...current,
+          payments: current.payments.map((payment) => (payment._id === updatedPayment._id ? { ...payment, ...updatedPayment } : payment)),
+        };
+      });
       toast.success('Payment marked as paid');
-      await queryClient.invalidateQueries({ queryKey: ['payments'] });
     },
     onError: (error) => toast.error(error?.response?.data?.error?.message || 'Unable to update payment'),
   });
 
   const deleteMutation = useMutation({
     mutationFn: paymentApi.deletePayment,
-    onSuccess: async () => {
+    onSuccess: () => {
+      queryClient.setQueryData(queryKeys.payments, (current) => {
+        if (!current?.payments) {
+          return current;
+        }
+
+        return {
+          ...current,
+          payments: current.payments.filter((payment) => payment._id !== deleteTarget?._id),
+        };
+      });
       toast.success('Payment removed');
       setDeleteTarget(null);
-      await queryClient.invalidateQueries({ queryKey: ['payments'] });
     },
     onError: (error) => toast.error(error?.response?.data?.error?.message || 'Unable to remove payment'),
   });
@@ -80,7 +120,7 @@ export default function PaymentsPage() {
       <Card>
         <CardHeader>
           <CardTitle>Payments</CardTitle>
-          {hasRole(role, ['admin', 'manager']) ? (
+          {canManage ? (
             <Button
               onClick={() => {
                 setEditing(null);
@@ -129,7 +169,7 @@ export default function PaymentsPage() {
                 label: 'Actions',
                 render: (row) => (
                   <div className="row-actions">
-                    {hasRole(role, ['admin', 'manager']) ? (
+                    {canManage ? (
                       <button
                         type="button"
                         className="icon-button"
@@ -148,7 +188,7 @@ export default function PaymentsPage() {
                         <Edit2 size={16} />
                       </button>
                     ) : null}
-                    {hasRole(role, ['admin', 'manager']) && row.status !== 'paid' ? (
+                    {canManage && row.status !== 'paid' ? (
                       <button
                         type="button"
                         className="icon-button"
@@ -158,7 +198,7 @@ export default function PaymentsPage() {
                         <Check size={16} />
                       </button>
                     ) : null}
-                    {hasRole(role, ['admin']) ? (
+                    {canAdmin ? (
                       <button type="button" className="icon-button danger" onClick={() => setDeleteTarget(row)}>
                         <Trash2 size={16} />
                       </button>

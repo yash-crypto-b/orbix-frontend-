@@ -1,0 +1,6 @@
+{
+  "name": "orbix-update-smoke",
+  "productName": "Orbix Update Smoke",
+  "version": "1.0.1",
+  "main": "main.cjs"
+}
