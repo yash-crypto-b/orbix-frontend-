@@ -7,6 +7,7 @@ import Card, { CardBody, CardHeader, CardTitle } from '../../components/ui/Card'
 import InventoryStatusBadge from '../../components/inventory/InventoryStatusBadge';
 import { parseScanPayload } from '../../utils/scanPayload';
 import { formatNumber } from '../../utils/formatters';
+import { queryKeys } from '../../lib/queryKeys';
 
 /**
  * Scan → decode → API lookup → batch details (spec §45). One page, no
@@ -27,7 +28,7 @@ export default function QRScannerPage() {
   }, [searchParams, setSearchParams]);
 
   const batchQuery = useQuery({
-    queryKey: ['inventory-batch', identifier],
+    queryKey: queryKeys.inventoryBatch(identifier),
     queryFn: () => inventoryApi.inventoryBatch(identifier),
     enabled: Boolean(identifier),
     retry: false,

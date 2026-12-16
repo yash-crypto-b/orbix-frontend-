@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getRealtimeClient, isRealtimeConfigured } from '../lib/realtime';
+import { isEntityQuery } from '../lib/queryKeys';
 import { useRealtimeStore } from '../store/realtimeStore';
 
 /**
@@ -34,7 +35,8 @@ export function useRestockAlertsRealtime({ enabled = true } = {}) {
       const alertId = row?.id;
       if (!alertId) return;
 
-      queryClient.setQueriesData({ queryKey: ['restock-alerts'] }, (current) => {
+      // Project-namespaced keys: ['projects', projectId, 'restock-alerts'].
+      queryClient.setQueriesData({ predicate: isEntityQuery('restock-alerts') }, (current) => {
         if (!current?.alerts) return current;
 
         const index = current.alerts.findIndex((alert) => alert.id === alertId || alert._id === alertId);
@@ -56,7 +58,7 @@ export function useRestockAlertsRealtime({ enabled = true } = {}) {
         } else {
           // INSERT or DELETE: list membership changed — refetch is the
           // correct (and simplest) reconciliation.
-          queryClient.invalidateQueries({ predicate: (query) => query.queryKey?.[0] === 'restock-alerts' });
+          queryClient.invalidateQueries({ predicate: isEntityQuery('restock-alerts') });
         }
         useRealtimeStore.getState().markEvent();
       })

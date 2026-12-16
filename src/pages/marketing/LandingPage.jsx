@@ -5,6 +5,7 @@ import { useMutation } from '@tanstack/react-query';
 import { ArrowRight, Boxes, Download, Eye, EyeOff, QrCode, RotateCcw, Shield } from 'lucide-react';
 import { authApi } from '../../api/authApi';
 import { useAuthStore } from '../../store/authStore';
+import { resolvePostLoginDestination } from '../../lib/loginFlow';
 import { isElectron } from '../../lib/runtime';
 import './landing.css';
 
@@ -28,11 +29,28 @@ function AuthCard() {
   const [mode, setMode] = useState('login');
   const [showPassword, setShowPassword] = useState(false);
   const [form, setForm] = useState({ fullName: '', email: '', password: '', confirmPassword: '' });
+  const [role, setRole] = useState('customer');
   const update = (field) => (event) => setForm((current) => ({ ...current, [field]: event.target.value }));
   useEffect(() => { const handler = (event) => setMode(event.detail === 'signup' ? 'signup' : 'login'); window.addEventListener('orbix-auth-mode', handler); return () => window.removeEventListener('orbix-auth-mode', handler); }, []);
-  const mutation = useMutation({ retry: false, mutationFn: () => mode === 'login' ? authApi.login({ email: form.email, password: form.password }) : authApi.register({ username: form.fullName, email: form.email, password: form.password }), onSuccess: (data) => { setTokens(data); toast.success(mode === 'login' ? 'Welcome back.' : 'Account created.', { id: 'auth-success' }); navigate('/dashboard', { replace: true }); }, onError: (error) => toast.error(error?.response?.data?.error?.message || error?.response?.data?.message || error?.message || 'Unable to continue.', { id: 'auth-error' }) });
+  const mutation = useMutation({
+    retry: false,
+    mutationFn: () => mode === 'login'
+      ? authApi.login({ email: form.email, password: form.password, role })
+      : authApi.register({ username: form.fullName, email: form.email, password: form.password, role }),
+    onSuccess: async (data) => {
+      setTokens(data);
+      toast.success(mode === 'login' ? 'Welcome back.' : 'Account created.', { id: 'auth-success' });
+      // Destination comes from the SERVER-verified role, never the form hint.
+      const destination = await resolvePostLoginDestination(data?.user);
+      navigate(destination, { replace: true });
+    },
+    onError: (error) => toast.error(error?.response?.data?.error?.message || error?.response?.data?.message || error?.message || 'Unable to continue.', { id: 'auth-error' }),
+  });
   const submit = (event) => { event.preventDefault(); if (mutation.isPending) return; if (mode === 'signup' && form.password !== form.confirmPassword) return toast.error('Passwords do not match.', { id: 'password-mismatch' }); mutation.mutate(); };
-  return <div className="landing-auth-card" id="auth-card"><div className="landing-auth-card__brand"><div className="landing-card__icon"><Shield size={20} /></div><div><strong>Orbix Inventory</strong><span>Workspace access</span></div></div><div className="landing-auth-tabs" role="tablist" aria-label="Authentication"><button type="button" role="tab" aria-selected={mode === 'login'} className={mode === 'login' ? 'is-active' : ''} onClick={() => setMode('login')}>Log In</button><button type="button" role="tab" aria-selected={mode === 'signup'} className={mode === 'signup' ? 'is-active' : ''} onClick={() => setMode('signup')}>Create Account</button></div><form className="landing-auth-form" onSubmit={submit}>{mode === 'signup' && <label><span>Full Name</span><input required value={form.fullName} onChange={update('fullName')} /></label>}<label><span>Email</span><input required type="email" value={form.email} onChange={update('email')} /></label><label><span>Password</span><div className="landing-password"><input required type={showPassword ? 'text' : 'password'} value={form.password} onChange={update('password')} /><button type="button" aria-label="Toggle password visibility" onClick={() => setShowPassword((value) => !value)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></div></label>{mode === 'signup' && <label><span>Confirm Password</span><input required type="password" value={form.confirmPassword} onChange={update('confirmPassword')} /></label>}<button className="landing-button landing-button--primary landing-auth-submit" type="submit" disabled={mutation.isPending}>{mutation.isPending ? 'Please wait...' : mode === 'login' ? 'Log In' : 'Create Account'}<ArrowRight size={16} /></button></form>{mode === 'login' && <button className="landing-auth-forgot" type="button" onClick={() => toast('Password recovery is handled by your workspace administrator.')}>Forgot password?</button>}</div>;
+  return <div className="landing-auth-card" id="auth-card"><div className="landing-auth-card__brand"><div className="landing-card__icon"><Shield size={20} /></div><div><strong>Orbix Inventory</strong><span>Workspace access</span></div></div><div className="landing-auth-tabs" role="tablist" aria-label="Authentication"><button type="button" role="tab" aria-selected={mode === 'login'} className={mode === 'login' ? 'is-active' : ''} onClick={() => setMode('login')}>Log In</button><button type="button" role="tab" aria-selected={mode === 'signup'} className={mode === 'signup' ? 'is-active' : ''} onClick={() => setMode('signup')}>Create Account</button></div><form className="landing-auth-form" onSubmit={submit}>{mode === 'signup' && <label><span>Full Name</span><input required value={form.fullName} onChange={update('fullName')} /></label>}<label><span>Email</span><input required type="email" value={form.email} onChange={update('email')} /></label><label><span>Password</span><div className="landing-password"><input required type={showPassword ? 'text' : 'password'} value={form.password} onChange={update('password')} /><button type="button" aria-label="Toggle password visibility" onClick={() => setShowPassword((value) => !value)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></div></label>{mode === 'signup' && <label><span>Confirm Password</span><input required type="password" value={form.confirmPassword} onChange={update('confirmPassword')} /></label>}<div className="landing-auth-tabs" role="radiogroup" aria-label="Login as">
+  <button type="button" role="radio" aria-checked={role === 'customer'} className={role === 'customer' ? 'is-active' : ''} onClick={() => setRole('customer')}>Customer</button>
+  <button type="button" role="radio" aria-checked={role === 'contractor'} className={role === 'contractor' ? 'is-active' : ''} onClick={() => setRole('contractor')}>Contractor</button>
+</div><button className="landing-button landing-button--primary landing-auth-submit" type="submit" disabled={mutation.isPending}>{mutation.isPending ? 'Please wait...' : mode === 'login' ? 'Log In' : 'Create Account'}<ArrowRight size={16} /></button></form>{mode === 'login' && <button className="landing-auth-forgot" type="button" onClick={() => toast('Password recovery is handled by your workspace administrator.')}>Forgot password?</button>}</div>;
 }
 
 function SectionHeading({ eyebrow, title, description }) { return <div className="landing-section-heading landing-section-heading--center"><p className="landing-eyebrow">{eyebrow}</p><h2 className="landing-h2">{title}</h2><p className="landing-section-copy">{description}</p></div>; }

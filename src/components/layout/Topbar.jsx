@@ -1,8 +1,10 @@
+import { isContractorRole } from '../../lib/loginFlow';
+import { useProjectStore } from '../../store/projectStore';
 import { createPortal } from 'react-dom';
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Bell, MoonStar, Search, SunMedium, ArrowRight, CheckCheck, LogOut, Mail, Building2, ShieldCheck } from 'lucide-react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 import { restockApi } from '../../api/restockApi';
 import { notificationApi } from '../../api/notificationApi';
@@ -42,8 +44,10 @@ const formatTime = (value) => {
 };
 
 export default function Topbar() {
+  const activeProjectId = useProjectStore((state) => state.activeProject?.id);
   const queryClient = useQueryClient();
   const location = useLocation();
+  const navigate = useNavigate();
   const role = useAuthStore((state) => state.role);
   const theme = useThemeStore((state) => state.theme);
   const toggleTheme = useThemeStore((state) => state.toggleTheme);
@@ -57,14 +61,16 @@ export default function Topbar() {
   const title = titles[segments[0]] || 'Operations';
 
   const alertsQuery = useQuery({
-    queryKey: queryKeys.restockAlerts,
+    queryKey: queryKeys.restockAlerts(),
     queryFn: () => restockApi.alerts(),
+    enabled: Boolean(activeProjectId),
     refetchInterval: 60000,
     refetchIntervalInBackground: false,
   });
   const notificationsQuery = useQuery({
     queryKey: queryKeys.notifications({ limit: 5 }),
     queryFn: () => notificationApi.list({ limit: 5 }),
+    enabled: Boolean(activeProjectId),
     refetchInterval: 60000,
     refetchIntervalInBackground: false,
   });
@@ -120,7 +126,8 @@ export default function Topbar() {
   }, [profileQuery.data, setUser]);
 
   const profileDisplayName = profileUser.fullName || profileUser.username || profileUser.email?.split('@')[0] || 'User';
-  const profileInitial = (profileUser.role || profileDisplayName || '?').slice(0, 1).toUpperCase();
+  const profileRole = isContractorRole(profileUser.role || role) ? 'Contractor' : 'Customer';
+  const profileInitial = profileDisplayName.slice(0, 1).toUpperCase();
 
   const openNotificationMenu = () => {
     if (!notificationButtonRef.current) {
@@ -137,7 +144,10 @@ export default function Topbar() {
 
 
   const updateNotificationCaches = (updater) => {
-    queryClient.setQueriesData({ queryKey: ['notifications'] }, (current) => {
+    // The updater guard returns `current` untouched for any non-notification
+    // cache (all project-scoped queries are matched by this prefix), so list/
+    // detail caches for items, batches, payments etc. are never rewritten.
+    queryClient.setQueriesData({ queryKey: ['projects'] }, (current) => {
       if (!current) {
         return current;
       }
@@ -304,7 +314,7 @@ export default function Topbar() {
           <Bell size={18} />
           {unreadNotifications ? <span className="icon-button__dot" /> : null}
         </button>
-        <button type="button" className="icon-button icon-button--notification" aria-label={`${activeRestockAlerts} active restock alerts`}>
+        <button type="button" className="icon-button icon-button--notification" aria-label={`${activeRestockAlerts} active restock alerts`} onClick={() => navigate('/restock')}>
           <AlertTriangle size={18} />
           {activeRestockAlerts ? <span className="icon-button__dot" /> : null}
         </button>
@@ -359,7 +369,7 @@ export default function Topbar() {
                   <ShieldCheck size={15} />
                   <div>
                     <span>Role</span>
-                    <strong>{profileUser.role || role}</strong>
+                    <strong>{profileRole}</strong>
                   </div>
                 </div>
                 {profileUser.organizationId ? (

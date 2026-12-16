@@ -1,4 +1,5 @@
 export const loadLandingPage = () => import('../pages/marketing/LandingPage');
+export const loadProjectsPage = () => import('../pages/projects/ProjectsPage');
 export const loadDashboardPage = () => import('../pages/dashboard/DashboardPage');
 export const loadInventoryPage = () => import('../pages/inventory/InventoryPage');
 export const loadInventoryBatchesPage = () => import('../pages/inventory/InventoryBatchesPage');
@@ -20,6 +21,8 @@ export const loadNotificationPreferencesPage = () => import('../pages/notificati
 export const loadManageUsersPage = () => import('../pages/admin/ManageUsersPage');
 export const loadEmailLogsPage = () => import('../pages/admin/EmailLogsPage');
 export const loadAuditLogsPage = () => import('../pages/admin/AuditLogsPage');
+export const loadFinancialDashboardPage = () => import('../pages/dashboard/ContractorFinancialDashboardPage');
+export const loadCustomerDashboardPage = () => import('../pages/customer/CustomerDashboardPage');
 export const loadAcceptInvitationPage = () => import('../pages/invitations/AcceptInvitationPage');
 export const loadInvitationPendingPage = () => import('../pages/invitations/InvitationPendingPage');
 export const loadInvitationAcceptedPage = () => import('../pages/invitations/InvitationAcceptedPage');

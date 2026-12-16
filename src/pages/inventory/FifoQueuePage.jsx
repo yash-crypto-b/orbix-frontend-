@@ -14,6 +14,7 @@ import InventoryStatusBadge from '../../components/inventory/InventoryStatusBadg
 import { formatNumber, timeFromNow } from '../../utils/formatters';
 import { useAuthStore } from '../../store/authStore';
 import { hasRole } from '../../utils/roleGuard';
+import { queryKeys } from '../../lib/queryKeys';
 
 /**
  * FIFO box (spec §11/§20): the backend owns the order (receivedAt ASC) — this
@@ -27,11 +28,11 @@ export default function FifoQueuePage() {
   const [itemId, setItemId] = useState('');
 
   const queueQuery = useQuery({
-    queryKey: ['fifo-queue', itemId],
+    queryKey: queryKeys.fifoQueue(itemId),
     queryFn: () => inventoryApi.fifoQueue(itemId ? { itemId, limit: 100 } : { limit: 100 }),
   });
   const statsQuery = useQuery({
-    queryKey: ['inventory-stats'],
+    queryKey: queryKeys.inventoryStats(),
     queryFn: inventoryApi.inventoryStats,
   });
 

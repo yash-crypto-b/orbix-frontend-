@@ -28,13 +28,13 @@ export default function RestockPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [form, setForm] = useState({ itemId: '', minimumThreshold: '', optimalRestockQuantity: '' });
 
-  const alertsQuery = useQuery({ queryKey: queryKeys.restockAlerts, queryFn: () => restockApi.alerts() });
+  const alertsQuery = useQuery({ queryKey: queryKeys.restockAlerts(), queryFn: () => restockApi.alerts() });
   const itemsQuery = useQuery({ queryKey: queryKeys.items({ limit: 500 }), queryFn: () => inventoryApi.items({ limit: 500 }) });
 
   const saveMutation = useMutation({
     mutationFn: async (payload) => (editing ? restockApi.updateAlert(editing._id, payload) : restockApi.createAlert(payload)),
     onSuccess: (savedAlert) => {
-      queryClient.setQueryData(queryKeys.restockAlerts, (current) => {
+      queryClient.setQueryData(queryKeys.restockAlerts(), (current) => {
         if (!current?.alerts) {
           return current;
         }
@@ -62,7 +62,7 @@ export default function RestockPage() {
   const deleteMutation = useMutation({
     mutationFn: restockApi.deleteAlert,
     onSuccess: () => {
-      queryClient.setQueryData(queryKeys.restockAlerts, (current) => {
+      queryClient.setQueryData(queryKeys.restockAlerts(), (current) => {
         if (!current?.alerts) {
           return current;
         }

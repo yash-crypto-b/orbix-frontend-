@@ -30,7 +30,7 @@ export default function ReportsPage() {
   const [clockTick, setClockTick] = useState(0);
 
   const summaryQuery = useQuery({
-    queryKey: queryKeys.summary,
+    queryKey: queryKeys.summary(),
     queryFn: dashboardApi.summary,
     refetchInterval: 30000,
     refetchIntervalInBackground: false,
@@ -42,7 +42,7 @@ export default function ReportsPage() {
     refetchIntervalInBackground: false,
   });
   const paymentsQuery = useQuery({
-    queryKey: queryKeys.payments,
+    queryKey: queryKeys.payments(),
     queryFn: () => paymentApi.payments(),
     refetchInterval: 30000,
     refetchIntervalInBackground: false,
@@ -160,7 +160,7 @@ export default function ReportsPage() {
             </button>
           ))}
         </div>
-        <Button variant="ghost">Schedule Report</Button>
+        <Button variant="ghost" disabled title="Report scheduling is not available yet">Schedule Report</Button>
       </div>
 
       <section className="kpi-grid">

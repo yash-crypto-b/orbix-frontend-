@@ -95,7 +95,7 @@ export default function SlotMapPage() {
   // Occupant drill-down: the server-side batch search matches slot codes,
   // so the holding batch is one indexed query away.
   const occupantQuery = useQuery({
-    queryKey: ['inventory-batches', { search: selectedSlot?.slotCode || '', limit: 5 }],
+    queryKey: queryKeys.inventoryBatches({ search: selectedSlot?.slotCode || '', limit: 5 }),
     queryFn: () => inventoryApi.inventoryBatches({ search: selectedSlot.slotCode, limit: 5 }),
     enabled: Boolean(selectedSlot?.isOccupied),
   });

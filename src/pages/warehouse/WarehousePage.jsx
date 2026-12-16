@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { MapPinned, QrCode, Truck } from 'lucide-react';
@@ -10,6 +11,7 @@ import Button from '../../components/ui/Button';
 import { queryKeys } from '../../lib/queryKeys';
 
 export default function WarehousePage() {
+  const navigate = useNavigate();
   const [activeZone, setActiveZone] = useState(null);
   const batchesQuery = useQuery({
     queryKey: queryKeys.batches({ limit: 400 }),
@@ -87,11 +89,11 @@ export default function WarehousePage() {
           <CardHeader>
             <CardTitle>{zone.zone}</CardTitle>
             <div className="toolbar">
-              <Button variant="ghost">
+              <Button variant="ghost" onClick={() => navigate('/inventory/batches')}>
                 <Truck size={16} />
                 Transfer
               </Button>
-              <Button variant="ghost">
+              <Button variant="ghost" onClick={() => navigate('/inventory/labels')}>
                 <QrCode size={16} />
                 Print QR
               </Button>

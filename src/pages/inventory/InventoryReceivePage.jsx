@@ -16,6 +16,7 @@ import InventoryStatusBadge from '../../components/inventory/InventoryStatusBadg
 import { useAuthStore } from '../../store/authStore';
 import { hasRole } from '../../utils/roleGuard';
 import { formatDate, formatNumber } from '../../utils/formatters';
+import { invalidateEntity, queryKeys } from '../../lib/queryKeys';
 
 const emptyForm = {
   itemId: '',
@@ -36,11 +37,11 @@ export default function InventoryReceivePage() {
   const [labelOpen, setLabelOpen] = useState(false);
 
   const itemsQuery = useQuery({
-    queryKey: ['items', { limit: 100 }],
+    queryKey: queryKeys.items({ limit: 100 }),
     queryFn: () => inventoryApi.items({ limit: 100 }),
   });
   const suppliersQuery = useQuery({
-    queryKey: ['suppliers', { limit: 100 }],
+    queryKey: queryKeys.suppliers({ limit: 100 }),
     queryFn: () => warehouseApi.suppliers({ limit: 100 }),
     enabled: canManage,
   });
@@ -56,10 +57,11 @@ export default function InventoryReceivePage() {
       setForm(emptyForm);
       setSlotId('');
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['inventory-batches'] }),
-        queryClient.invalidateQueries({ queryKey: ['fifo-queue'] }),
-        queryClient.invalidateQueries({ queryKey: ['inventory-stats'] }),
-        queryClient.invalidateQueries({ queryKey: ['items'] }),
+        invalidateEntity(queryClient, 'inventory-batches'),
+        invalidateEntity(queryClient, 'fifo-queue'),
+        invalidateEntity(queryClient, 'inventory-stats'),
+        invalidateEntity(queryClient, 'items'),
+        invalidateEntity(queryClient, 'restock-alerts'),
       ]);
     },
     onError: (error) => toast.error(error?.response?.data?.error?.message || 'Unable to receive inventory'),

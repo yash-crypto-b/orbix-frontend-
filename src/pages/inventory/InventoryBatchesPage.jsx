@@ -18,6 +18,7 @@ import EmptyState from '../../components/ui/EmptyState';
 import { formatDate, formatNumber } from '../../utils/formatters';
 import { useAuthStore } from '../../store/authStore';
 import { hasRole } from '../../utils/roleGuard';
+import { queryKeys } from '../../lib/queryKeys';
 
 const STATUS_OPTIONS = [
   { value: '', label: 'All statuses' },
@@ -43,7 +44,7 @@ export default function InventoryBatchesPage() {
   const { dispatchMutation } = useInventoryBatchMutations();
 
   const batchesQuery = useQuery({
-    queryKey: ['inventory-batches', { search: debouncedSearch, status, page, limit: 10 }],
+    queryKey: queryKeys.inventoryBatches({ search: debouncedSearch, status, page, limit: 10 }),
     queryFn: () =>
       inventoryApi.inventoryBatches({
         search: debouncedSearch,

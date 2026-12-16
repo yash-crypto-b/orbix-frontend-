@@ -28,7 +28,7 @@ export default function PaymentsPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [form, setForm] = useState({ supplierId: '', invoiceNumber: '', amount: '', dueDate: '', notes: '' });
 
-  const paymentsQuery = useQuery({ queryKey: queryKeys.payments, queryFn: () => paymentApi.payments() });
+  const paymentsQuery = useQuery({ queryKey: queryKeys.payments(), queryFn: () => paymentApi.payments() });
   const suppliersQuery = useQuery({
     queryKey: queryKeys.suppliers({ limit: 200 }),
     queryFn: () => warehouseApi.suppliers({ limit: 200 }),
@@ -37,7 +37,7 @@ export default function PaymentsPage() {
   const saveMutation = useMutation({
     mutationFn: async (payload) => (editing ? paymentApi.updatePayment(editing._id, payload) : paymentApi.createPayment(payload)),
     onSuccess: (savedPayment) => {
-      queryClient.setQueryData(queryKeys.payments, (current) => {
+      queryClient.setQueryData(queryKeys.payments(), (current) => {
         if (!current?.payments) {
           return current;
         }
@@ -65,7 +65,7 @@ export default function PaymentsPage() {
   const markPaidMutation = useMutation({
     mutationFn: ({ id, payload }) => paymentApi.updatePayment(id, payload),
     onSuccess: (updatedPayment) => {
-      queryClient.setQueryData(queryKeys.payments, (current) => {
+      queryClient.setQueryData(queryKeys.payments(), (current) => {
         if (!current?.payments) {
           return current;
         }
@@ -83,7 +83,7 @@ export default function PaymentsPage() {
   const deleteMutation = useMutation({
     mutationFn: paymentApi.deletePayment,
     onSuccess: () => {
-      queryClient.setQueryData(queryKeys.payments, (current) => {
+      queryClient.setQueryData(queryKeys.payments(), (current) => {
         if (!current?.payments) {
           return current;
         }

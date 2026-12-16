@@ -1,3 +1,4 @@
+import { getActiveProjectId } from '../store/projectStore';
 import { dashboardApi } from '../api/dashboardApi';
 import { inventoryApi } from '../api/inventoryApi';
 import { paymentApi } from '../api/paymentApi';
@@ -36,7 +37,7 @@ const INITIAL_RECORD_LIMIT = 20;
 
 const commonQueryTasks = [
   (queryClient) => prefetchQueryOnce(queryClient, {
-    queryKey: queryKeys.summary,
+    queryKey: queryKeys.summary(),
     queryFn: dashboardApi.summary,
   }),
   (queryClient) => prefetchQueryOnce(queryClient, {
@@ -44,11 +45,11 @@ const commonQueryTasks = [
     queryFn: () => inventoryApi.batches({ limit: INITIAL_RECORD_LIMIT }),
   }),
   (queryClient) => prefetchQueryOnce(queryClient, {
-    queryKey: queryKeys.payments,
+    queryKey: queryKeys.payments(),
     queryFn: () => paymentApi.payments(),
   }),
   (queryClient) => prefetchQueryOnce(queryClient, {
-    queryKey: queryKeys.restockAlerts,
+    queryKey: queryKeys.restockAlerts(),
     queryFn: () => restockApi.alerts(),
   }),
   (queryClient) => prefetchQueryOnce(queryClient, {
@@ -106,6 +107,7 @@ function shouldPrefetch() {
 }
 
 function prefetchQueryOnce(queryClient, options) {
+  if (!getActiveProjectId()) return Promise.resolve();
   const current = queryClient.getQueryState(options.queryKey);
   if (current?.dataUpdatedAt) {
     return Promise.resolve(current.data);
@@ -181,7 +183,7 @@ export async function prefetchShellData(queryClient, role) {
 const routeDataTasks = {
   '/dashboard': [
     (queryClient) => prefetchQueryOnce(queryClient, {
-      queryKey: queryKeys.summary,
+      queryKey: queryKeys.summary(),
       queryFn: dashboardApi.summary,
     }),
     (queryClient) => prefetchQueryOnce(queryClient, {
@@ -189,7 +191,7 @@ const routeDataTasks = {
       queryFn: () => inventoryApi.batches({ limit: INITIAL_RECORD_LIMIT }),
     }),
     (queryClient) => prefetchQueryOnce(queryClient, {
-      queryKey: queryKeys.payments,
+      queryKey: queryKeys.payments(),
       queryFn: () => paymentApi.payments(),
     }),
   ],
@@ -211,7 +213,7 @@ const routeDataTasks = {
   ],
   '/restock': [
     (queryClient) => prefetchQueryOnce(queryClient, {
-      queryKey: queryKeys.restockAlerts,
+      queryKey: queryKeys.restockAlerts(),
       queryFn: () => restockApi.alerts(),
     }),
     (queryClient) => prefetchQueryOnce(queryClient, {
@@ -221,7 +223,7 @@ const routeDataTasks = {
   ],
   '/payments': [
     (queryClient) => prefetchQueryOnce(queryClient, {
-      queryKey: queryKeys.payments,
+      queryKey: queryKeys.payments(),
       queryFn: () => paymentApi.payments(),
     }),
     (queryClient) => prefetchQueryOnce(queryClient, {
@@ -231,7 +233,7 @@ const routeDataTasks = {
   ],
   '/reports': [
     (queryClient) => prefetchQueryOnce(queryClient, {
-      queryKey: queryKeys.summary,
+      queryKey: queryKeys.summary(),
       queryFn: dashboardApi.summary,
     }),
     (queryClient) => prefetchQueryOnce(queryClient, {
@@ -239,7 +241,7 @@ const routeDataTasks = {
       queryFn: () => inventoryApi.batches({ limit: INITIAL_RECORD_LIMIT }),
     }),
     (queryClient) => prefetchQueryOnce(queryClient, {
-      queryKey: queryKeys.payments,
+      queryKey: queryKeys.payments(),
       queryFn: () => paymentApi.payments(),
     }),
   ],

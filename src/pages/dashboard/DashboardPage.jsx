@@ -16,7 +16,7 @@ import { formatDate, formatINR, formatNumber } from '../../utils/formatters';
 // waits on three sequential API round-trips.
 function useDashboardSummary() {
   return useQuery({
-    queryKey: queryKeys.summary,
+    queryKey: queryKeys.summary(),
     queryFn: dashboardApi.summary,
     // Data is served instantly from cache while a fresh copy refetches in the
     // background (stale-while-revalidate); 30s polling keeps it live.

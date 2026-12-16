@@ -8,6 +8,7 @@ import Button from '../ui/Button';
 import Input from '../ui/Input';
 import Spinner from '../ui/Spinner';
 import { formatNumber } from '../../utils/formatters';
+import { queryKeys } from '../../lib/queryKeys';
 
 /**
  * Dispatch (or record usage) for one batch. Quantity is validated client-side
@@ -35,7 +36,7 @@ export default function DispatchModal({ open, batch, onClose, onDispatched, defa
 
   // Live FIFO preview: what a USE FIFO request of this size would consume.
   const previewQuery = useQuery({
-    queryKey: ['fifo-preview', batch?.itemId?._id || batch?.itemId, requested],
+    queryKey: queryKeys.fifoPreview(batch?.itemId?._id || batch?.itemId, requested),
     queryFn: () => inventoryApi.fifoAllocate({ itemId: batch.itemId?._id || batch.itemId, quantity: requested }),
     enabled: open && type === 'USED' && Number.isInteger(requested) && requested > 0,
   });

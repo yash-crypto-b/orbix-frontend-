@@ -10,6 +10,7 @@ import Table from '../../components/ui/Table';
 import EmptyState from '../../components/ui/EmptyState';
 import InventoryStatusBadge from '../../components/inventory/InventoryStatusBadge';
 import { formatDate, formatNumber } from '../../utils/formatters';
+import { queryKeys } from '../../lib/queryKeys';
 
 /**
  * Used / completed inventory (spec §33): historical records never disappear.
@@ -21,7 +22,7 @@ export default function UsedItemsPage() {
   const debouncedSearch = useDebouncedValue(search, 300);
 
   const usedQuery = useQuery({
-    queryKey: ['used-items', { search: debouncedSearch, page, limit: 10 }],
+    queryKey: queryKeys.usedItems({ search: debouncedSearch, page, limit: 10 }),
     queryFn: () => inventoryApi.usedItems({ search: debouncedSearch, page, limit: 10 }),
     placeholderData: keepPreviousData,
   });

@@ -52,7 +52,7 @@ export default function ManageUsersPage() {
   const [pendingUserId, setPendingUserId] = useState(null);
 
   const usersQuery = useQuery({
-    queryKey: queryKeys.adminUsers,
+    queryKey: queryKeys.adminUsers(),
     queryFn: adminApi.users,
   });
 
@@ -66,7 +66,7 @@ export default function ManageUsersPage() {
       setPendingUserId(id);
     },
     onSuccess: (updatedUser) => {
-      queryClient.setQueryData(queryKeys.adminUsers, (current) => {
+      queryClient.setQueryData(queryKeys.adminUsers(), (current) => {
         if (!current?.users) {
           return current;
         }

@@ -14,6 +14,8 @@ import {
   loadDashboardPage,
   loadEmailLogsPage,
   loadFifoQueuePage,
+  loadFinancialDashboardPage,
+  loadCustomerDashboardPage,
   loadInventoryBatchesPage,
   loadInventoryPage,
   loadInventoryReceivePage,
@@ -33,6 +35,7 @@ import {
   loadSupplierPage,
   loadUsedItemsPage,
   loadWarehousePage,
+  loadProjectsPage,
 } from './lib/pageModules';
 
 const LandingPage = lazy(loadLandingPage);
@@ -57,9 +60,12 @@ const NotificationPreferencesPage = lazy(loadNotificationPreferencesPage);
 const ManageUsersPage = lazy(loadManageUsersPage);
 const EmailLogsPage = lazy(loadEmailLogsPage);
 const AuditLogsPage = lazy(loadAuditLogsPage);
+const ContractorFinancialDashboardPage = lazy(loadFinancialDashboardPage);
+const CustomerDashboardPage = lazy(loadCustomerDashboardPage);
 const AcceptInvitationPage = lazy(loadAcceptInvitationPage);
 const InvitationPendingPage = lazy(loadInvitationPendingPage);
 const InvitationAcceptedPage = lazy(loadInvitationAcceptedPage);
+const ProjectsPage = lazy(loadProjectsPage);
 
 function RequireAuth({ children }) {
   const token = useAuthStore((state) => state.accessToken);
@@ -130,6 +136,19 @@ export default function App() {
               }
             >
               <Route path="dashboard" element={<DashboardPage />} />
+              {/* Contractor-wide money view: sums projects + payments + losses
+                  for the signed-in contractor, not the active project. */}
+              <Route
+                path="financials"
+                element={
+                  <RequireRole allowed={['contractor']}>
+                    <ContractorFinancialDashboardPage />
+                  </RequireRole>
+                }
+              />
+              {/* Customer portal. Project membership is enforced by the API; the
+                  page only ever reads the active, verified project. */}
+              <Route path="portal" element={<CustomerDashboardPage />} />
               <Route path="inventory" element={<InventoryPage />} />
               <Route path="inventory/batches" element={<InventoryBatchesPage />} />
               <Route path="inventory/receive" element={<InventoryReceivePage />} />
@@ -170,6 +189,9 @@ export default function App() {
               <Route path="notification-preferences" element={<NotificationPreferencesPage />} />
               <Route path="admin/users" element={<ManageUsersPage />} />
               <Route path="admin/email-logs" element={<EmailLogsPage />} />
+              {/* Projects workspace: contractors create/switch; customers pick
+                  their assigned site (or land here when unassigned). */}
+              <Route path="projects" element={<ProjectsPage />} />
               <Route path="admin/audit-logs" element={<AuditLogsPage />} />
             </Route>
             <Route path="/invitation/accept" element={<AcceptInvitationPage />} />

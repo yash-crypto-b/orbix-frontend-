@@ -24,7 +24,7 @@ import { useAuthStore } from '../../store/authStore';
 import { hasRole } from '../../utils/roleGuard';
 import { Link } from 'react-router-dom';
 import MovementDrawer from '../../components/inventory/MovementDrawer';
-import { queryKeys } from '../../lib/queryKeys';
+import { invalidateEntity, queryKeys } from '../../lib/queryKeys';
 import { prefetchRoute } from '../../lib/navigationPrefetch';
 
 const itemTemplate = {
@@ -191,7 +191,7 @@ export default function InventoryPage() {
   // Per-item restock thresholds power the LOW STOCK badge. Fetched lazily on
   // the items tab and invalidated together with items after an adjust.
   const alertsQuery = useQuery({
-    queryKey: queryKeys.restockAlerts,
+    queryKey: queryKeys.restockAlerts(),
     queryFn: () => restockApi.alerts(),
     enabled: activeTab === 'items',
   });
@@ -287,8 +287,8 @@ export default function InventoryPage() {
     mutationFn: ({ logId, note }) => inventoryApi.advanceTransitLog(logId, note ? { note } : {}),
     onSuccess: async () => {
       toast.success('Transit step updated');
-      await queryClient.invalidateQueries({ queryKey: ['transit-logs'] });
-      await queryClient.invalidateQueries({ queryKey: ['batch-transit-logs'] });
+      await invalidateEntity(queryClient, 'transit-logs');
+      await invalidateEntity(queryClient, 'batch-transit-logs');
     },
     onError: (error) => toast.error(error?.response?.data?.error?.message || 'Unable to update transit status'),
   });
@@ -300,7 +300,7 @@ export default function InventoryPage() {
       setItemModal(false);
       setEditingItem(null);
       setForm(itemTemplate);
-      await queryClient.invalidateQueries({ queryKey: ['items'] });
+      await invalidateEntity(queryClient, 'items');
     },
     onError: (error) => toast.error(error?.response?.data?.error?.message || 'Unable to save item'),
   });
@@ -310,7 +310,7 @@ export default function InventoryPage() {
     onSuccess: async () => {
       toast.success('Item deactivated');
       setDeleteTarget(null);
-      await queryClient.invalidateQueries({ queryKey: ['items'] });
+      await invalidateEntity(queryClient, 'items');
     },
     onError: (error) => toast.error(error?.response?.data?.error?.message || 'Unable to delete item'),
   });
@@ -325,10 +325,10 @@ export default function InventoryPage() {
         `${variables.operation === 'INCREASE' ? 'Added' : 'Removed'} ${variables.amount} units of ${data.item.name}`
       );
       setAdjustTarget(null);
-      await queryClient.invalidateQueries({ queryKey: ['items'] });
-      await queryClient.invalidateQueries({ queryKey: ['restock-alerts'] });
+      await invalidateEntity(queryClient, 'items');
+      await invalidateEntity(queryClient, 'restock-alerts');
       // Keep any open movement-history drawer showing the committed audit trail.
-      await queryClient.invalidateQueries({ queryKey: ['item-movements'] });
+      await invalidateEntity(queryClient, 'item-movements');
     },
     onError: (error) => toast.error(error?.response?.data?.error?.message || 'Unable to adjust stock'),
   });

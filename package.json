@@ -11,7 +11,11 @@
     "desktop:dev": "concurrently -k \"vite\" \"npm --prefix ../Server run dev\" \"wait-on http://localhost:5173 && electron desktop/electron.cjs\"",
     "desktop:build": "npm run build && electron-builder --config desktop/electron-builder.yml",
     "desktop:release": "node scripts/release-desktop.mjs",
-    "desktop:dist": "npm run desktop:build"
+    "desktop:dist": "npm run desktop:build",
+    "test:ui": "playwright test",
+    "test:ui:live": "playwright test --project=live",
+    "test:buttons:catalog": "node scripts/catalog-buttons.mjs",
+    "test:ui:report": "node scripts/report-ui-results.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.116.0",
@@ -30,6 +34,8 @@
     "zustand": "^5.0.14"
   },
   "devDependencies": {
+    "@babel/parser": "^7.29.7",
+    "@playwright/test": "^1.64.1",
     "@vitejs/plugin-react": "^4.7.0",
     "concurrently": "^9.1.2",
     "electron": "^35.1.5",

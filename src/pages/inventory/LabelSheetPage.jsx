@@ -14,6 +14,7 @@ import EmptyState from '../../components/ui/EmptyState';
 import QRLabel from '../../components/qr/QRLabel';
 import InventoryStatusBadge from '../../components/inventory/InventoryStatusBadge';
 import { formatDate, formatNumber } from '../../utils/formatters';
+import { queryKeys } from '../../lib/queryKeys';
 
 const PAGE_SIZE = 10;
 
@@ -34,7 +35,7 @@ export default function LabelSheetPage() {
   const debouncedSearch = useDebouncedValue(search, 300);
 
   const batchesQuery = useQuery({
-    queryKey: ['inventory-batches', { search: debouncedSearch, page, limit: PAGE_SIZE }],
+    queryKey: queryKeys.inventoryBatches({ search: debouncedSearch, page, limit: PAGE_SIZE }),
     queryFn: () => inventoryApi.inventoryBatches({ search: debouncedSearch, page, limit: PAGE_SIZE }),
     placeholderData: keepPreviousData,
   });

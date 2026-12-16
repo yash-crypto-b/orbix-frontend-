@@ -1,6 +1,5 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, HashRouter } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import App from './App';
@@ -8,24 +7,16 @@ import SmoothScroll from './components/layout/SmoothScroll';
 import { prefetchPublicShellAssets } from './lib/navigationPrefetch';
 import { useThemeStore } from './store/themeStore';
 import { isElectron } from './lib/runtime';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { queryClient } from './lib/queryClient';
 import './styles/globals.css';
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      refetchOnWindowFocus: false,
-      refetchOnReconnect: false,
-      retry: 1,
-      staleTime: 5 * 60 * 1000,
-      gcTime: 30 * 60 * 1000,
-    },
-  },
-});
+const routerFuture = { v7_startTransition: true, v7_relativeSplatPath: true };
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
-      {isElectron() ? <HashRouter><SmoothScroll><AppFrame /></SmoothScroll></HashRouter> : <BrowserRouter><SmoothScroll><AppFrame /></SmoothScroll></BrowserRouter>}
+      {isElectron() ? <HashRouter future={routerFuture}><SmoothScroll><AppFrame /></SmoothScroll></HashRouter> : <BrowserRouter future={routerFuture}><SmoothScroll><AppFrame /></SmoothScroll></BrowserRouter>}
     </QueryClientProvider>
   </React.StrictMode>
 );

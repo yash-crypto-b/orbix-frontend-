@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getRealtimeClient, isRealtimeConfigured } from '../lib/realtime';
+import { isEntityQuery } from '../lib/queryKeys';
 import { useRealtimeStore } from '../store/realtimeStore';
 
 // Maps an authoritative quantity to the summary bucket names used by
@@ -22,7 +23,9 @@ const sameItem = (item, id) => item && (item._id === id || item.id === id);
  * from totalStock exactly as it does after a refetch.
  */
 const applyItemChange = (queryClient, row, { removed = false } = {}) => {
-  const queries = queryClient.getQueryCache().findAll({ queryKey: ['items'] });
+  // Keys are ['projects', projectId, 'items', params] when a project is
+  // active, so match structurally instead of by key[0].
+  const queries = queryClient.getQueryCache().findAll({ predicate: isEntityQuery('items') });
   if (!queries.length) return;
 
   const itemId = row?.id ?? row?._id;
@@ -32,14 +35,21 @@ const applyItemChange = (queryClient, row, { removed = false } = {}) => {
       if (!current?.items) return current;
 
       const previous = current.items.find((item) => sameItem(item, itemId)) || null;
-      let items = current.items.filter((item) => !sameItem(item, itemId));
+      // Replace in place so a quantity change never reorders the table; a
+      // genuinely new row is newest-first (the list is createdAt-desc).
+      let items = previous
+        ? current.items.map((item) => (sameItem(item, itemId) ? row : item))
+        : removed
+          ? current.items.filter((item) => !sameItem(item, itemId))
+          : [row, ...current.items];
 
-      if (!removed) {
-        items = [row, ...items];
-      }
-
-      // Respect the page limit encoded in the query key, if any.
-      const limit = Number(query.queryKey?.[1]?.limit);
+      // Respect the page limit encoded in the query key. The params object is
+      // the last key segment (['projects', projectId, 'items', params]), not
+      // key[1] — that is the project id.
+      const params = query.queryKey?.find(
+        (part) => part && typeof part === 'object' && !Array.isArray(part)
+      );
+      const limit = Number(params?.limit);
       if (Number.isFinite(limit) && limit > 0) {
         items = items.slice(0, limit);
       }
@@ -97,7 +107,7 @@ export function useInventoryRealtime({ enabled = true } = {}) {
       // Debounce bursts (e.g. FIFO consumption across many items) into a
       // single background refetch.
       reconcileTimer = setTimeout(() => {
-        queryClient.invalidateQueries({ predicate: (query) => query.queryKey?.[0] === 'items' });
+        queryClient.invalidateQueries({ predicate: isEntityQuery('items') });
       }, 2000);
     };
 
